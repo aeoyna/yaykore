@@ -84,6 +84,9 @@ function loadDecks() {
 
 function saveDecks(decks) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(decks));
+  if (typeof MasteryHistoryManager !== 'undefined') {
+    MasteryHistoryManager.recordToday(decks);
+  }
 }
 
 const SETTINGS_KEY = 'swipecard_settings';
@@ -3764,6 +3767,9 @@ const StreakManager = {
 
   openDetailModal() {
     this.renderModalContent();
+    if (typeof HistoryUI !== 'undefined') {
+      HistoryUI.renderAll();
+    }
     const modal = $('modal-streak');
     if (modal) modal.classList.remove('hidden');
   },
@@ -3823,6 +3829,11 @@ const StreakManager = {
       badge.addEventListener('click', () => this.openDetailModal());
     }
 
+    const historyBtn = $('btn-open-history');
+    if (historyBtn) {
+      historyBtn.addEventListener('click', () => this.openDetailModal());
+    }
+
     const closeBtn = $('modal-streak-close');
     if (closeBtn) {
       closeBtn.addEventListener('click', () => this.closeDetailModal());
@@ -3838,6 +3849,389 @@ const StreakManager = {
       modal.addEventListener('click', e => {
         if (e.target === modal) this.closeDetailModal();
       });
+    }
+  }
+};
+
+// ============================================================
+// MASTERY HISTORY MANAGER (単語習得数の日別推移記録)
+// ============================================================
+const MASTERY_HISTORY_KEY = 'swipecard_mastery_history';
+
+const MasteryHistoryManager = {
+  history: {}, // { "YYYY-MM-DD": totalLearnedCount }
+
+  formatDateKey(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  },
+
+  init(allDecks) {
+    this.load();
+    if (Object.keys(this.history).length === 0 && Array.isArray(allDecks)) {
+      this.bootstrapFromDecks(allDecks);
+    }
+    this.recordToday(allDecks);
+  },
+
+  load() {
+    try {
+      const raw = localStorage.getItem(MASTERY_HISTORY_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          this.history = parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to load mastery history:', e);
+    }
+  },
+
+  save() {
+    try {
+      localStorage.setItem(MASTERY_HISTORY_KEY, JSON.stringify(this.history));
+    } catch (e) {
+      console.warn('Failed to save mastery history:', e);
+    }
+  },
+
+  getTotalLearnedCount(allDecks) {
+    if (!Array.isArray(allDecks)) return 0;
+    return allDecks.reduce((sum, deck) => {
+      return sum + (deck && Array.isArray(deck.learned) ? deck.learned.length : 0);
+    }, 0);
+  },
+
+  bootstrapFromDecks(allDecks) {
+    // 既存ユーザーのlearned単語からlastReviewed日別に累計を近似復元
+    const dailyIncrements = {};
+    const todayKey = this.formatDateKey(new Date());
+
+    allDecks.forEach(deck => {
+      if (!deck || !Array.isArray(deck.learned) || !Array.isArray(deck.cards)) return;
+      const learnedSet = new Set(deck.learned);
+      deck.cards.forEach(card => {
+        if (!learnedSet.has(card.id)) return;
+        let dateKey = todayKey;
+        if (card.srs && card.srs.lastReviewed > 0) {
+          dateKey = this.formatDateKey(new Date(card.srs.lastReviewed));
+        }
+        dailyIncrements[dateKey] = (dailyIncrements[dateKey] || 0) + 1;
+      });
+    });
+
+    const sortedDates = Object.keys(dailyIncrements).sort();
+    let runningTotal = 0;
+    sortedDates.forEach(dKey => {
+      runningTotal += dailyIncrements[dKey];
+      this.history[dKey] = runningTotal;
+    });
+    this.save();
+  },
+
+  recordToday(allDecks) {
+    if (!Array.isArray(allDecks)) return;
+    const todayKey = this.formatDateKey(new Date());
+    const total = this.getTotalLearnedCount(allDecks);
+    if (this.history[todayKey] !== total) {
+      this.history[todayKey] = total;
+      this.save();
+    }
+  },
+
+  getSeries(days = 14) {
+    const result = [];
+    const today = new Date();
+    const startDate = new Date(today);
+    startDate.setDate(today.getDate() - (days - 1));
+    const startKey = this.formatDateKey(startDate);
+
+    // 開始日より前の直近記録値をベースラインとする
+    const sortedKeys = Object.keys(this.history).sort();
+    let lastKnown = 0;
+    for (const k of sortedKeys) {
+      if (k < startKey) {
+        lastKnown = this.history[k];
+      } else {
+        break;
+      }
+    }
+
+    for (let i = 0; i < days; i++) {
+      const d = new Date(startDate);
+      d.setDate(startDate.getDate() + i);
+      const key = this.formatDateKey(d);
+      if (typeof this.history[key] === 'number') {
+        lastKnown = this.history[key];
+      }
+      result.push({
+        dateKey: key,
+        label: `${d.getMonth() + 1}/${d.getDate()}`,
+        count: lastKnown
+      });
+    }
+    return result;
+  }
+};
+
+// ============================================================
+// HISTORY UI (GitHub風ログインカレンダー & 単語習得折れ線グラフ)
+// ============================================================
+const HistoryUI = {
+  chartDays: 14,
+
+  init() {
+    const tabBtns = document.querySelectorAll('.chart-range-btn');
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.chartDays = parseInt(btn.dataset.days, 10) || 14;
+        this.renderMasteryChart();
+      });
+    });
+  },
+
+  renderAll() {
+    this.renderLoginCalendar();
+    this.renderMasteryChart();
+  },
+
+  renderLoginCalendar() {
+    const gridEl = $('github-calendar-grid');
+    const monthsEl = $('github-calendar-months');
+    const countEl = $('calendar-login-count');
+    const infoEl = $('calendar-selected-info');
+    if (!gridEl || !monthsEl) return;
+
+    const history = (typeof StreakManager !== 'undefined' && StreakManager.data.history) || {};
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayKey = MasteryHistoryManager.formatDateKey(today);
+
+    // 過去18週間（126日分）の終了日＝今週の土曜日
+    const totalWeeks = 18;
+    const endOfWeek = new Date(today);
+    endOfWeek.setDate(today.getDate() + (6 - today.getDay()));
+
+    const startDate = new Date(endOfWeek);
+    startDate.setDate(endOfWeek.getDate() - (totalWeeks * 7 - 1));
+
+    gridEl.innerHTML = '';
+    monthsEl.innerHTML = '';
+
+    let achievedDaysInRange = 0;
+    let lastMonthShown = -1;
+
+    for (let w = 0; w < totalWeeks; w++) {
+      const weekStart = new Date(startDate);
+      weekStart.setDate(startDate.getDate() + w * 7);
+
+      // 月ラベルの判定（週の最初の日の月が変わったら表示）
+      const mLabel = document.createElement('span');
+      mLabel.className = 'github-cal-month-label';
+      const month = weekStart.getMonth();
+      if (month !== lastMonthShown) {
+        mLabel.textContent = `${month + 1}月`;
+        lastMonthShown = month;
+      }
+      monthsEl.appendChild(mLabel);
+
+      for (let dow = 0; dow < 7; dow++) {
+        const d = new Date(weekStart);
+        d.setDate(weekStart.getDate() + dow);
+        const key = MasteryHistoryManager.formatDateKey(d);
+        const sec = history[key] || 0;
+        const mins = Math.floor(sec / 60);
+        const isFuture = d > today;
+
+        let lv = 0;
+        if (!isFuture) {
+          if (sec >= 1800) lv = 4;        // 30分以上
+          else if (sec >= 900) lv = 3;    // 15分以上（ログイン達成）
+          else if (sec >= 300) lv = 2;    // 5〜14分
+          else if (sec > 0) lv = 1;       // 1秒〜4分
+        }
+
+        if (!isFuture && sec >= STREAK_GOAL_SECONDS) {
+          achievedDaysInRange++;
+        }
+
+        const cell = document.createElement('div');
+        cell.className = `cal-cell lv-${lv}`;
+        if (key === todayKey) cell.classList.add('is-today');
+        if (isFuture) cell.classList.add('is-future');
+
+        const statusStr = sec >= STREAK_GOAL_SECONDS
+          ? '🔥ログイン達成'
+          : (sec > 0 ? '目標まであと少し' : '未学習');
+        cell.title = `${key}: ${mins}分学習 (${statusStr})`;
+
+        if (!isFuture) {
+          cell.addEventListener('click', () => {
+            gridEl.querySelectorAll('.cal-cell.selected').forEach(c => c.classList.remove('selected'));
+            cell.classList.add('selected');
+            if (infoEl) {
+              infoEl.textContent = `${key}：${mins}分学習（${statusStr}）`;
+            }
+          });
+        }
+
+        gridEl.appendChild(cell);
+      }
+    }
+
+    if (countEl) {
+      countEl.textContent = `達成: ${achievedDaysInRange}日`;
+    }
+
+    if (infoEl) {
+      const todaySec = history[todayKey] || 0;
+      const todayMin = Math.floor(todaySec / 60);
+      const todayStatus = todaySec >= STREAK_GOAL_SECONDS ? '🔥ログイン達成' : '15分で達成';
+      infoEl.textContent = `本日 (${todayKey})：${todayMin}分学習（${todayStatus}）`;
+    }
+
+    // 右端（最新週）へ自動スクロール
+    const scrollWrap = gridEl.closest('.github-calendar-scroll');
+    if (scrollWrap) {
+      requestAnimationFrame(() => {
+        scrollWrap.scrollLeft = scrollWrap.scrollWidth;
+      });
+    }
+  },
+
+  renderMasteryChart() {
+    const wrapEl = $('mastery-line-chart-wrap');
+    const totalEl = $('chart-total-learned');
+    const diffEl = $('chart-diff-badge');
+    const infoEl = $('chart-selected-info');
+    if (!wrapEl) return;
+
+    const series = MasteryHistoryManager.getSeries(this.chartDays);
+    const currentTotal = series.length > 0 ? series[series.length - 1].count : 0;
+    const prevCount = series.length >= 2 ? series[series.length - 2].count : currentTotal;
+    const diff = currentTotal - prevCount;
+
+    if (totalEl) totalEl.textContent = currentTotal;
+    if (diffEl) {
+      const sign = diff >= 0 ? '+' : '';
+      diffEl.textContent = `前日比 ${sign}${diff}語`;
+      diffEl.style.color = diff >= 0 ? '#34d399' : '#f87171';
+    }
+
+    // SVG描画サイズ
+    const width = 340;
+    const height = 145;
+    const padLeft = 34;
+    const padRight = 14;
+    const padTop = 14;
+    const padBottom = 24;
+    const plotW = width - padLeft - padRight;
+    const plotH = height - padTop - padBottom;
+
+    const counts = series.map(s => s.count);
+    let minVal = Math.min(...counts);
+    let maxVal = Math.max(...counts);
+
+    // 見やすいY軸レンジ調整
+    if (minVal === maxVal) {
+      minVal = Math.max(0, minVal - 5);
+      maxVal = maxVal + 5;
+    } else {
+      const margin = Math.max(1, Math.ceil((maxVal - minVal) * 0.15));
+      minVal = Math.max(0, minVal - margin);
+      maxVal = maxVal + margin;
+    }
+    const range = Math.max(1, maxVal - minVal);
+
+    const points = series.map((item, idx) => {
+      const x = padLeft + (series.length > 1 ? (idx / (series.length - 1)) * plotW : plotW / 2);
+      const y = padTop + plotH - ((item.count - minVal) / range) * plotH;
+      return { ...item, x, y };
+    });
+
+    const polylinePoints = points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    const areaPoints = [
+      `${points[0].x.toFixed(1)},${(padTop + plotH).toFixed(1)}`,
+      ...points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`),
+      `${points[points.length - 1].x.toFixed(1)},${(padTop + plotH).toFixed(1)}`
+    ].join(' ');
+
+    // Y軸グリッド (3本: 下・中・上)
+    const yTicks = [minVal, Math.round((minVal + maxVal) / 2), maxVal];
+    const gridSvg = yTicks.map(val => {
+      const y = padTop + plotH - ((val - minVal) / range) * plotH;
+      return `
+        <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}"
+          stroke="rgba(255,255,255,0.08)" stroke-dasharray="3,3" stroke-width="1" />
+        <text x="${padLeft - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end"
+          fill="#64748b" font-size="9" font-weight="600">${val}</text>
+      `;
+    }).join('');
+
+    // X軸ラベル (開始日・中間日・今日)
+    const xIndices = series.length >= 3
+      ? [0, Math.floor((series.length - 1) / 2), series.length - 1]
+      : [0, series.length - 1];
+    const xLabelsSvg = [...new Set(xIndices)].map(idx => {
+      const p = points[idx];
+      const anchor = idx === 0 ? 'start' : (idx === series.length - 1 ? 'end' : 'middle');
+      return `
+        <text x="${p.x.toFixed(1)}" y="${height - 5}" text-anchor="${anchor}"
+          fill="#64748b" font-size="9" font-weight="600">${p.label}</text>
+      `;
+    }).join('');
+
+    // データポイントのドット
+    const dotsSvg = points.map((p, idx) => {
+      const isLast = idx === points.length - 1;
+      return `
+        <circle class="chart-point-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}"
+          r="${isLast ? 4 : 2.8}" fill="${isLast ? '#34d399' : '#38bdf8'}"
+          stroke="#0f172a" stroke-width="1.5"
+          data-date="${p.dateKey}" data-label="${p.label}" data-count="${p.count}" />
+      `;
+    }).join('');
+
+    wrapEl.innerHTML = `
+      <svg class="mastery-line-svg" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="masteryAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35" />
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
+          </linearGradient>
+          <linearGradient id="masteryLineGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#38bdf8" />
+            <stop offset="100%" stop-color="#34d399" />
+          </linearGradient>
+        </defs>
+        ${gridSvg}
+        <polygon points="${areaPoints}" fill="url(#masteryAreaGrad)" />
+        <polyline points="${polylinePoints}" fill="none" stroke="url(#masteryLineGrad)"
+          stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        ${xLabelsSvg}
+        ${dotsSvg}
+      </svg>
+    `;
+
+    // ポイントクリックで日付と習得数を表示
+    wrapEl.querySelectorAll('.chart-point-dot').forEach(dot => {
+      dot.addEventListener('click', () => {
+        const dStr = dot.getAttribute('data-date');
+        const cnt = dot.getAttribute('data-count');
+        if (infoEl) {
+          infoEl.textContent = `${dStr}：累計 ${cnt}語 習得`;
+        }
+      });
+    });
+
+    if (infoEl && points.length > 0) {
+      const last = points[points.length - 1];
+      infoEl.textContent = `本日 (${last.dateKey})：累計 ${last.count}語 習得`;
     }
   }
 };
@@ -3873,6 +4267,8 @@ async function initApp() {
   updateAutoFlipUI();
   initPachinkoState();
   StreakManager.init();
+  MasteryHistoryManager.init(decks);
+  HistoryUI.init();
   await BgmManager.init();
 }
 
