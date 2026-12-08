@@ -21,7 +21,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
 </head>
 
 <body>
@@ -523,6 +523,36 @@
           </div>
           <div id="chart-selected-info" class="chart-selected-info">ポイントをタップで詳細表示</div>
         </div>
+
+        <!-- 学習時間(分) & 学習単語数 棒グラフ -->
+        <div class="history-card" id="daily-bar-chart-section">
+          <div class="history-card-header">
+            <div class="history-card-title">
+              <span>📊</span>
+              <span>学習時間 & 単語数</span>
+            </div>
+            <div class="bar-range-tabs">
+              <button type="button" class="bar-range-btn active" data-days="7">7日</button>
+              <button type="button" class="bar-range-btn" data-days="14">14日</button>
+            </div>
+          </div>
+          <div class="bar-chart-stats">
+            <div class="bar-stat-item">
+              <span class="bar-legend-dot bar-dot-time"></span>
+              <span class="bar-stat-label">学習時間:</span>
+              <span class="bar-stat-val text-orange" id="bar-total-minutes">0分</span>
+            </div>
+            <div class="bar-stat-item">
+              <span class="bar-legend-dot bar-dot-words"></span>
+              <span class="bar-stat-label">学習単語:</span>
+              <span class="bar-stat-val text-cyan" id="bar-total-words">0語</span>
+            </div>
+          </div>
+          <div class="daily-bar-chart-wrap" id="daily-bar-chart-wrap">
+            <!-- SVG棒グラフがJSで描画される -->
+          </div>
+          <div id="bar-selected-info" class="chart-selected-info">棒をタップで詳細表示</div>
+        </div>
       </div>
       <div class="modal-footer">
         <button id="btn-close-streak-modal" class="btn-primary" style="width: 100%;">閉じる</button>
@@ -743,7 +773,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
 </body>
 
 </html>

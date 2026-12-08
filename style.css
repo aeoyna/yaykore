@@ -3894,5 +3894,111 @@ input, textarea {
   min-height: 16px;
 }
 
+/* Daily Study Bar Chart (Time & Words) */
+.bar-range-tabs {
+  display: inline-flex;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.bar-range-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.bar-range-btn.active {
+  background: rgba(249, 115, 22, 0.2);
+  color: #fb923c;
+}
+
+.bar-chart-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bar-stat-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.bar-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.bar-dot-time {
+  background: linear-gradient(180deg, #fbbf24 0%, #f97316 100%);
+  box-shadow: 0 0 6px rgba(249, 115, 22, 0.5);
+}
+
+.bar-dot-words {
+  background: linear-gradient(180deg, #38bdf8 0%, #3b82f6 100%);
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.5);
+}
+
+.bar-stat-label {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.bar-stat-val {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.text-orange {
+  color: #fb923c;
+}
+
+.text-cyan {
+  color: #38bdf8;
+}
+
+.daily-bar-chart-wrap {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  padding: 8px 6px 4px;
+  box-sizing: border-box;
+}
+
+.daily-bar-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.bar-group-hit {
+  cursor: pointer;
+}
+
+.bar-group-hit:hover .bar-hit-bg {
+  fill: rgba(255, 255, 255, 0.06);
+}
+
+.bar-group-hit.selected .bar-hit-bg {
+  fill: rgba(255, 255, 255, 0.1);
+}
+
+
 
 

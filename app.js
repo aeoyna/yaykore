@@ -816,6 +816,7 @@ function goToPrevCard() {
   }
 
   sessionSwipes = Math.max(0, sessionSwipes - 1);
+  if (typeof DailyWordManager !== 'undefined') DailyWordManager.incrementToday(-1);
   studyIndex = prev.cardIndex;
   saveDecks(decks);
 
@@ -933,6 +934,7 @@ function markCard(correct) {
   }
 
   saveDecks(decks);
+  if (typeof DailyWordManager !== 'undefined') DailyWordManager.incrementToday(1);
   sessionSwipes++;
   studyIndex++;
   updatePrevCardBtn();
@@ -965,6 +967,7 @@ function deferCardAuto() {
 
   // 学習中(sessionWrong/wrongCards)にはカウントせず、SRSやlearnedも変更しない
   saveDecks(decks);
+  if (typeof DailyWordManager !== 'undefined') DailyWordManager.incrementToday(1);
   sessionSwipes++;
   studyIndex++;
   updatePrevCardBtn();
@@ -3978,10 +3981,74 @@ const MasteryHistoryManager = {
 };
 
 // ============================================================
-// HISTORY UI (GitHub風ログインカレンダー & 単語習得折れ線グラフ)
+// DAILY WORD STATS MANAGER (日別の学習単語数記録)
+// ============================================================
+const DAILY_WORDS_KEY = 'swipecard_daily_words';
+
+const DailyWordManager = {
+  counts: {}, // { "YYYY-MM-DD": wordCount }
+
+  init(allDecks) {
+    this.load();
+    if (Object.keys(this.counts).length === 0 && Array.isArray(allDecks)) {
+      this.bootstrapFromDecks(allDecks);
+    }
+  },
+
+  load() {
+    try {
+      const raw = localStorage.getItem(DAILY_WORDS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          this.counts = parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to load daily words:', e);
+    }
+  },
+
+  save() {
+    try {
+      localStorage.setItem(DAILY_WORDS_KEY, JSON.stringify(this.counts));
+    } catch (e) {
+      console.warn('Failed to save daily words:', e);
+    }
+  },
+
+  bootstrapFromDecks(allDecks) {
+    // 初回のみ既存カードのlastReviewedから日別学習単語数を近似復元
+    allDecks.forEach(deck => {
+      if (!deck || !Array.isArray(deck.cards)) return;
+      deck.cards.forEach(card => {
+        if (card.srs && card.srs.lastReviewed > 0) {
+          const key = MasteryHistoryManager.formatDateKey(new Date(card.srs.lastReviewed));
+          this.counts[key] = (this.counts[key] || 0) + 1;
+        }
+      });
+    });
+    this.save();
+  },
+
+  incrementToday(delta = 1) {
+    const todayKey = MasteryHistoryManager.formatDateKey(new Date());
+    const next = Math.max(0, (this.counts[todayKey] || 0) + delta);
+    this.counts[todayKey] = next;
+    this.save();
+  },
+
+  getCount(dateKey) {
+    return this.counts[dateKey] || 0;
+  }
+};
+
+// ============================================================
+// HISTORY UI (GitHub風ログインカレンダー & 単語習得折れ線グラフ & 棒グラフ)
 // ============================================================
 const HistoryUI = {
   chartDays: 14,
+  barDays: 7,
 
   init() {
     const tabBtns = document.querySelectorAll('.chart-range-btn');
@@ -3993,11 +4060,22 @@ const HistoryUI = {
         this.renderMasteryChart();
       });
     });
+
+    const barBtns = document.querySelectorAll('.bar-range-btn');
+    barBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        barBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.barDays = parseInt(btn.dataset.days, 10) || 7;
+        this.renderDailyBarChart();
+      });
+    });
   },
 
   renderAll() {
     this.renderLoginCalendar();
     this.renderMasteryChart();
+    this.renderDailyBarChart();
   },
 
   renderLoginCalendar() {
@@ -4233,6 +4311,158 @@ const HistoryUI = {
       const last = points[points.length - 1];
       infoEl.textContent = `本日 (${last.dateKey})：累計 ${last.count}語 習得`;
     }
+  },
+
+  renderDailyBarChart() {
+    const wrapEl = $('daily-bar-chart-wrap');
+    const totalMinEl = $('bar-total-minutes');
+    const totalWordsEl = $('bar-total-words');
+    const infoEl = $('bar-selected-info');
+    if (!wrapEl) return;
+
+    const days = this.barDays || 7;
+    const streakHistory = (typeof StreakManager !== 'undefined' && StreakManager.data.history) || {};
+    const today = new Date();
+    const startDate = new Date(today);
+    startDate.setDate(today.getDate() - (days - 1));
+
+    const items = [];
+    let sumMinutes = 0;
+    let sumWords = 0;
+
+    for (let i = 0; i < days; i++) {
+      const d = new Date(startDate);
+      d.setDate(startDate.getDate() + i);
+      const key = MasteryHistoryManager.formatDateKey(d);
+      const sec = streakHistory[key] || 0;
+      const mins = Math.round((sec / 60) * 10) / 10; // 小数点1桁（表示用は整数丸め）
+      const minsDisplay = Math.floor(sec / 60);
+      const words = typeof DailyWordManager !== 'undefined' ? DailyWordManager.getCount(key) : 0;
+
+      sumMinutes += minsDisplay;
+      sumWords += words;
+      items.push({
+        dateKey: key,
+        label: `${d.getMonth() + 1}/${d.getDate()}`,
+        mins,
+        minsDisplay,
+        words
+      });
+    }
+
+    if (totalMinEl) totalMinEl.textContent = `${sumMinutes}分`;
+    if (totalWordsEl) totalWordsEl.textContent = `${sumWords}語`;
+
+    const width = 340;
+    const height = 160;
+    const padLeft = 28;
+    const padRight = 30;
+    const padTop = 16;
+    const padBottom = 24;
+    const plotW = width - padLeft - padRight;
+    const plotH = height - padTop - padBottom;
+
+    // 2軸スケール (左: 分、右: 語)
+    const maxMins = Math.max(15, ...items.map(it => Math.ceil(it.mins)));
+    const maxWords = Math.max(10, ...items.map(it => it.words));
+
+    // グリッド線 (下・中・上)
+    const gridLevels = [0, 0.5, 1];
+    const gridSvg = gridLevels.map(ratio => {
+      const y = padTop + plotH - ratio * plotH;
+      const minTick = Math.round(maxMins * ratio);
+      const wordTick = Math.round(maxWords * ratio);
+      return `
+        <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}"
+          stroke="rgba(255,255,255,0.08)" stroke-dasharray="3,3" stroke-width="1" />
+        <text x="${padLeft - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end"
+          fill="#fb923c" font-size="8.5" font-weight="600">${minTick}</text>
+        <text x="${width - padRight + 4}" y="${(y + 3).toFixed(1)}" text-anchor="start"
+          fill="#38bdf8" font-size="8.5" font-weight="600">${wordTick}</text>
+      `;
+    }).join('');
+
+    // 軸単位ラベル
+    const axisUnitSvg = `
+      <text x="${padLeft - 4}" y="${padTop - 5}" text-anchor="end" fill="#fb923c" font-size="8" font-weight="700">分</text>
+      <text x="${width - padRight + 4}" y="${padTop - 5}" text-anchor="start" fill="#38bdf8" font-size="8" font-weight="700">語</text>
+    `;
+
+    // 15分目標ライン
+    const goalY = padTop + plotH - (15 / maxMins) * plotH;
+    const goalLineSvg = `
+      <line x1="${padLeft}" y1="${goalY.toFixed(1)}" x2="${width - padRight}" y2="${goalY.toFixed(1)}"
+        stroke="rgba(249, 115, 22, 0.35)" stroke-dasharray="4,2" stroke-width="1" />
+    `;
+
+    const groupW = plotW / days;
+    const barGap = days <= 7 ? 3 : 1.5;
+    const barW = Math.max(3, Math.min(12, (groupW - barGap * 3) / 2));
+
+    const barsSvg = items.map((it, idx) => {
+      const gx = padLeft + idx * groupW;
+      const centerX = gx + groupW / 2;
+
+      const minH = it.mins > 0 ? Math.max(2, (it.mins / maxMins) * plotH) : 0;
+      const wordH = it.words > 0 ? Math.max(2, (it.words / maxWords) * plotH) : 0;
+
+      const leftBarX = centerX - barGap / 2 - barW;
+      const rightBarX = centerX + barGap / 2;
+      const minY = padTop + plotH - minH;
+      const wordY = padTop + plotH - wordH;
+
+      // X軸ラベル (7日は全日、14日は偶数日または最終日を表示)
+      const showLabel = days <= 7 || idx % 2 === 0 || idx === days - 1;
+      const labelSvg = showLabel
+        ? `<text x="${centerX.toFixed(1)}" y="${height - 5}" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="600">${it.label}</text>`
+        : '';
+
+      return `
+        <g class="bar-group-hit" data-date="${it.dateKey}" data-mins="${it.minsDisplay}" data-words="${it.words}">
+          <rect class="bar-hit-bg" x="${gx.toFixed(1)}" y="${padTop}" width="${groupW.toFixed(1)}" height="${plotH}" rx="4" fill="transparent" />
+          ${minH > 0 ? `<rect x="${leftBarX.toFixed(1)}" y="${minY.toFixed(1)}" width="${barW.toFixed(1)}" height="${minH.toFixed(1)}" rx="2" fill="url(#barTimeGrad)" />` : ''}
+          ${wordH > 0 ? `<rect x="${rightBarX.toFixed(1)}" y="${wordY.toFixed(1)}" width="${barW.toFixed(1)}" height="${wordH.toFixed(1)}" rx="2" fill="url(#barWordsGrad)" />` : ''}
+          ${labelSvg}
+        </g>
+      `;
+    }).join('');
+
+    wrapEl.innerHTML = `
+      <svg class="daily-bar-svg" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="barTimeGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fbbf24" />
+            <stop offset="100%" stop-color="#f97316" />
+          </linearGradient>
+          <linearGradient id="barWordsGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#38bdf8" />
+            <stop offset="100%" stop-color="#2563eb" />
+          </linearGradient>
+        </defs>
+        ${gridSvg}
+        ${axisUnitSvg}
+        ${goalLineSvg}
+        ${barsSvg}
+      </svg>
+    `;
+
+    wrapEl.querySelectorAll('.bar-group-hit').forEach(g => {
+      g.addEventListener('click', () => {
+        wrapEl.querySelectorAll('.bar-group-hit.selected').forEach(el => el.classList.remove('selected'));
+        g.classList.add('selected');
+        const dStr = g.getAttribute('data-date');
+        const m = g.getAttribute('data-mins');
+        const w = g.getAttribute('data-words');
+        if (infoEl) {
+          infoEl.textContent = `${dStr}：${m}分学習 / ${w}語学習`;
+        }
+      });
+    });
+
+    if (infoEl && items.length > 0) {
+      const last = items[items.length - 1];
+      infoEl.textContent = `本日 (${last.dateKey})：${last.minsDisplay}分学習 / ${last.words}語学習`;
+    }
   }
 };
 
@@ -4268,6 +4498,7 @@ async function initApp() {
   initPachinkoState();
   StreakManager.init();
   MasteryHistoryManager.init(decks);
+  DailyWordManager.init(decks);
   HistoryUI.init();
   await BgmManager.init();
 }
