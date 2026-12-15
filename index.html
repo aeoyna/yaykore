@@ -21,7 +21,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=26" />
+  <link rel="stylesheet" href="style.css?v=27" />
 </head>
 
 <body>
@@ -96,6 +96,13 @@
 
   <!-- ========== SCREEN: STUDY ========== -->
   <div id="screen-study" class="screen">
+    <!-- Giant Background Slot Numbers -->
+    <div id="study-bg-slot" class="study-bg-slot" aria-hidden="true">
+      <span class="bg-slot-digit" id="bg-reel-0">3</span>
+      <span class="bg-slot-digit" id="bg-reel-1">5</span>
+      <span class="bg-slot-digit" id="bg-reel-2">9</span>
+    </div>
+
     <!-- Particle Canvas Overlay -->
     <canvas id="particle-canvas" class="particle-canvas"></canvas>
 
@@ -333,6 +340,14 @@
           <label class="switch-label">
             <input type="checkbox" id="setting-autoflip-toggle" />
             <span class="switch-text">1拍目でめくり、2拍目で次のカードへ自動送り</span>
+          </label>
+        </div>
+
+        <div class="setting-item" style="margin-top: 20px;">
+          <label class="form-label">背景の巨大スロット数字</label>
+          <label class="switch-label">
+            <input type="checkbox" id="setting-bgslot-toggle" />
+            <span class="switch-text">学習画面の背景にスロットの数字を大きく表示する</span>
           </label>
         </div>
 
@@ -774,7 +789,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=26"></script>
+  <script src="app.js?v=27"></script>
 </body>
 
 </html>

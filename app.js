@@ -93,7 +93,8 @@ const SETTINGS_KEY = 'swipecard_settings';
 const DEFAULT_SETTINGS = {
   fontSize: 'large',
   shuffle: true,
-  autoFlip: false
+  autoFlip: false,
+  bgSlot: true
 };
 
 let settings = loadSettings();
@@ -127,6 +128,16 @@ function applySettings() {
   const sizeValue = fontSizes[settings.fontSize] || fontSizes.large;
   document.documentElement.style.setProperty('--card-word-size', sizeValue);
   updateAutoFlipUI();
+  updateBgSlotUI();
+}
+
+function updateBgSlotUI() {
+  const bgSlot = $('study-bg-slot');
+  if (!bgSlot) return;
+  const badge = $('btn-pachinko-score');
+  const isPachinkoOff = badge && badge.classList.contains('pachinko-disabled');
+  const enabled = settings && settings.bgSlot !== false && !isPachinkoOff;
+  bgSlot.classList.toggle('hidden', !enabled);
 }
 
 applySettings();
@@ -1268,6 +1279,9 @@ function openSettingsModal() {
   if ($('setting-autoflip-toggle')) {
     $('setting-autoflip-toggle').checked = !!settings.autoFlip;
   }
+  if ($('setting-bgslot-toggle')) {
+    $('setting-bgslot-toggle').checked = settings.bgSlot !== false;
+  }
   
   if (typeof BgmManager !== 'undefined') {
     BgmManager.initVolumeUI();
@@ -1293,11 +1307,13 @@ function saveSettingsFromUI() {
   
   const isShuffle = $('setting-shuffle-toggle').checked;
   const isAutoFlip = $('setting-autoflip-toggle') ? $('setting-autoflip-toggle').checked : !!settings.autoFlip;
+  const isBgSlot = $('setting-bgslot-toggle') ? $('setting-bgslot-toggle').checked : (settings.bgSlot !== false);
   
   saveSettings({
     fontSize: selectedFontSize,
     shuffle: isShuffle,
-    autoFlip: isAutoFlip
+    autoFlip: isAutoFlip,
+    bgSlot: isBgSlot
   });
   
   closeSettingsModal();
@@ -2376,6 +2392,13 @@ function updatePachinkoUI() {
       badge.setAttribute('title', 'パチンコ機能: 稼働中 (タップで停止)');
     }
   }
+  const bgR0 = $('bg-reel-0');
+  const bgR1 = $('bg-reel-1');
+  const bgR2 = $('bg-reel-2');
+  if (bgR0 && reel0) bgR0.textContent = reel0.textContent;
+  if (bgR1 && reel1) bgR1.textContent = reel1.textContent;
+  if (bgR2 && reel2) bgR2.textContent = reel2.textContent;
+  updateBgSlotUI();
 }
 
 function togglePachinkoState() {
@@ -2622,6 +2645,13 @@ function runInstantSlotLottery() {
   if (reel1) reel1.textContent = targetCombination[1];
   if (reel2) reel2.textContent = targetCombination[2];
 
+  const bgR0 = $('bg-reel-0');
+  const bgR1 = $('bg-reel-1');
+  const bgR2 = $('bg-reel-2');
+  if (bgR0) bgR0.textContent = targetCombination[0];
+  if (bgR1) bgR1.textContent = targetCombination[1];
+  if (bgR2) bgR2.textContent = targetCombination[2];
+
   const winDigit = targetCombination[0]; // ゾロ目の数字 (1/3/5/7/8)
   evaluateSlotResult(isWin, triggersRush, winDigit);
 }
@@ -2638,10 +2668,13 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
   }
 
   statusEl.className = 'pachinko-status-mini';
+  const bgSlot = $('study-bg-slot');
+  if (bgSlot) bgSlot.classList.remove('win-flash');
   
   if (isWin) {
     statusEl.textContent = 'WIN!';
     statusEl.classList.add('win-flash');
+    if (bgSlot) bgSlot.classList.add('win-flash');
     
     if (triggersRush) {
       sessionJackpots++;
@@ -2679,6 +2712,7 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
       if (!isPachinkoEnabled) return;
       statusEl.classList.remove('win-flash');
       statusEl.textContent = 'READY';
+      if (bgSlot) bgSlot.classList.remove('win-flash');
     }, 2200);
 
     if (triggersRush) {
@@ -2743,6 +2777,9 @@ function resumeRush() {
   const scoreWrap = $('footer-score-wrap');
   if (scoreWrap) scoreWrap.classList.add('rush-active');
 
+  const bgSlot = $('study-bg-slot');
+  if (bgSlot) bgSlot.classList.add('rush-active');
+
   // Rush timer display in footer
   const rushTimer = $('footer-rush-timer');
   if (rushTimer) rushTimer.classList.add('active');
@@ -2782,6 +2819,9 @@ function resetRushUI() {
   
   const scoreWrap = $('footer-score-wrap');
   if (scoreWrap) scoreWrap.classList.remove('rush-active');
+
+  const bgSlot = $('study-bg-slot');
+  if (bgSlot) bgSlot.classList.remove('rush-active');
 
   // Hide rush timer in footer
   const rushTimer = $('footer-rush-timer');

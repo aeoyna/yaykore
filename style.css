@@ -614,6 +614,7 @@ body::before {
   align-items: center;
   justify-content: center;
   position: relative;
+  z-index: 2;
   overflow: hidden;
   padding: 20px;
 }
@@ -4025,6 +4026,55 @@ input, textarea {
 .bar-group-hit.selected .bar-hit-bg {
   fill: rgba(255, 255, 255, 0.1);
 }
+
+/* ============================================================
+   GIANT BACKGROUND SLOT NUMBERS
+   ============================================================ */
+
+.study-bg-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 3vw, 24px);
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.study-bg-slot.hidden {
+  display: none !important;
+}
+
+.bg-slot-digit {
+  font-family: var(--font-mono, 'Courier New', monospace);
+  font-size: clamp(7.5rem, 29vw, 15rem);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: rgba(56, 189, 248, 0.08);
+  text-shadow: 0 0 36px rgba(56, 189, 248, 0.08);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s ease, text-shadow 0.3s ease;
+}
+
+.study-bg-slot.rush-active .bg-slot-digit {
+  color: rgba(239, 68, 68, 0.15);
+  text-shadow: 0 0 50px rgba(239, 68, 68, 0.25);
+}
+
+.study-bg-slot.win-flash .bg-slot-digit {
+  color: rgba(251, 191, 36, 0.38);
+  text-shadow: 0 0 65px rgba(251, 191, 36, 0.5);
+  transform: scale(1.08);
+}
+
+.study-bg-slot.rush-active.win-flash .bg-slot-digit {
+  color: rgba(251, 191, 36, 0.45);
+  text-shadow: 0 0 70px rgba(249, 115, 22, 0.65);
+}
+
 
 
 
