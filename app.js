@@ -4924,7 +4924,38 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 45';
+const APP_VERSION = 'Ver. 46';
+
+function openRulesModal() {
+  const modal = $('modal-rules');
+  if (modal) modal.classList.remove('hidden');
+}
+
+function closeRulesModal() {
+  const modal = $('modal-rules');
+  if (modal) modal.classList.add('hidden');
+}
+
+if ($('btn-open-rules')) {
+  $('btn-open-rules').addEventListener('click', openRulesModal);
+}
+if ($('btn-open-rules-from-settings')) {
+  $('btn-open-rules-from-settings').addEventListener('click', () => {
+    closeSettingsModal();
+    openRulesModal();
+  });
+}
+if ($('modal-rules-close')) {
+  $('modal-rules-close').addEventListener('click', closeRulesModal);
+}
+if ($('btn-close-rules')) {
+  $('btn-close-rules').addEventListener('click', closeRulesModal);
+}
+if ($('modal-rules')) {
+  $('modal-rules').addEventListener('click', e => {
+    if (e.target === $('modal-rules')) closeRulesModal();
+  });
+}
 
 async function initApp() {
   const versionEl = $('home-version-text');

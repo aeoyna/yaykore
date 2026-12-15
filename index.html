@@ -21,7 +21,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=45" />
+  <link rel="stylesheet" href="style.css?v=46" />
 </head>
 
 <body>
@@ -93,7 +93,9 @@
       </section>
 
       <footer class="home-version-footer">
-        <span id="home-version-text">Ver. 45</span>
+        <button id="btn-open-rules" class="btn-rules-link" type="button">📖 確率・仕様一覧</button>
+        <span class="version-sep">·</span>
+        <span id="home-version-text">Ver. 46</span>
       </footer>
     </main>
   </div>
@@ -435,6 +437,13 @@
             </div>
           </div>
         </div>
+
+        <div class="setting-item" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px;">
+          <button type="button" id="btn-open-rules-from-settings" class="btn-secondary" style="width: 100%; display:flex; align-items:center; justify-content:center; gap:6px;">
+            <span>📖</span>
+            <span>スロット確率・RUSH・BPM仕様を見る</span>
+          </button>
+        </div>
       </div>
       <div class="modal-footer">
         <button id="btn-save-settings" class="btn-primary" style="width: 100%;">閉じる</button>
@@ -444,6 +453,67 @@
 
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
+
+  <!-- ========== MODAL: Game Rules & Specs (確率・仕様一覧) ========== -->
+  <div id="modal-rules" class="modal-overlay hidden">
+    <div class="modal-box modal-rules-box">
+      <div class="modal-header">
+        <h3>📖 アプリ仕様・確率一覧</h3>
+        <button id="modal-rules-close" class="btn-icon" title="閉じる">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body rules-modal-body">
+        <div class="rules-section-card">
+          <div class="rules-section-title">🎰 スロット抽選 &amp; 当選確率</div>
+          <ul class="rules-list">
+            <li><strong>抽選タイミング</strong>：全カードで毎回即座に抽選（回転演出なし）</li>
+            <li><strong>当たり数字</strong>：<code>111〜999</code> の全9種類が均等に出現</li>
+            <li><strong>通常時の当たり確率</strong>：<strong><code>1 / 62</code></strong>（約1.61%、各数字 <code>1/558</code>）</li>
+            <li><strong>RUSH時の当たり確率</strong>：<strong><code>1 / 40</code></strong>（2.50%、各数字 <code>1/360</code>）</li>
+            <li><strong>獲得スコア</strong>：通常当たり <code>1,000点</code> ／ RUSH中 <code>3,000点</code></li>
+            <li><strong>777演出</strong>：<code>777</code> 当選時はミニスロットと背景数字が虹色に発光</li>
+          </ul>
+        </div>
+
+        <div class="rules-section-card rules-card-rush">
+          <div class="rules-section-title">🔥 RUSH（ラッシュ）仕様</div>
+          <ul class="rules-list">
+            <li><strong><code>777</code> 当選時の突入率</strong>：<strong>50%</strong>（ハズレ時は <code>大当たりRUSH落</code> 再生、当選から <strong>8秒後</strong> にRUSH開始）</li>
+            <li><strong>普通の当たり（<code>777</code>以外）からの昇格</strong>：<strong><code>1 / 20</code>（5%）</strong> で大当たりRUSHへ昇格（通常当たり音終了後、<code>大当たりRUSH入</code> の2秒カット版再生から <strong>6秒後</strong> に開始）</li>
+            <li><strong>1000回あたりのRUSH突入期待</strong>：通常時1000スワイプで約 <strong>80.1%</strong>（1回あたり約 <code>1/620</code>）</li>
+            <li><strong>制限時間 &amp; 延長</strong>：初期 <strong>100秒</strong> ／ RUSH中にどのゾロ目が当たっても <strong>+20秒延長</strong></li>
+            <li><strong>終了時</strong>：0秒になると終了（終了音なし）</li>
+          </ul>
+        </div>
+
+        <div class="rules-section-card">
+          <div class="rules-section-title">🥁 メトロノーム・リズム &amp; 速度補正</div>
+          <ul class="rules-list">
+            <li><strong>BPM範囲</strong>：<code>60〜200 BPM</code>（<code>SYNC</code> ON時はBGMのBPMと拍に自動同期）</li>
+            <li><strong>リズムボーナス（通常・RUSH両方）</strong>：拍にピッタリ（150ms以内）で確率 <strong><code>1.10倍</code></strong>（+50〜100点）、ズレで <strong><code>0.90倍</code></strong></li>
+            <li><strong>スピード補正（連打対策）</strong>：前回の抽選から <strong>1.0秒以上</strong>（2拍1カードで <code>120 BPM</code> 以下）は <strong><code>1.00倍</code></strong>。1.0秒未満の早めくりは間隔の2乗で低下（<code>0.5秒</code> で <code>0.25倍</code>、下限 <code>0.15倍</code>）</li>
+          </ul>
+        </div>
+
+        <div class="rules-section-card">
+          <div class="rules-section-title">📚 学習・BGM・連続ログイン</div>
+          <ul class="rules-list">
+            <li><strong>SRS復習間隔</strong>：正解で <code>1分 → 5分 → 15分 → 前回×easeFactor</code>（上限 <strong>30日</strong>）、不正解でリセット</li>
+            <li><strong>連続ログイン（🔥）</strong>：1日 <strong>15分以上</strong> の学習で記録更新（履歴でカレンダー・グラフ確認可能）</li>
+            <li><strong>BGM保存</strong>：設定した通常/RUSH BGMは端末内の IndexedDB に完全ローカル保存</li>
+          </ul>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-close-rules" class="btn-primary" style="width: 100%;">閉じる</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ========== MODAL: Streak & History (学習履歴・連続ログイン) ========== -->
   <div id="modal-streak" class="modal-overlay hidden">
@@ -793,7 +863,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=45"></script>
+  <script src="app.js?v=46"></script>
 </body>
 
 </html>
