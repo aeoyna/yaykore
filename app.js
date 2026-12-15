@@ -2651,8 +2651,20 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
     
     const points = isRushActive ? 3000 : 1000;
     animateScoreIncrease(points);
-    // 当たり音: ゾロ目の種類 × RUSHトリガー有無でファイルを選択
-    playWinSound(winDigit, triggersRush, isRushActive);
+
+    const scheduleRushStart = (delayMs) => {
+      setTimeout(() => {
+        if (!isPachinkoEnabled || isRushActive) return;
+        isRushActive = true;
+        startRush();
+      }, delayMs);
+    };
+
+    // 当たり音: ゾロ目の種類 × RUSHトリガー有無で再生フローを制御
+    playWinSound(winDigit, triggersRush, isRushActive, () => {
+      // 1/20の大当たりルート: 通常当たり音終了後、大当たりRUSH入.mp4 (2秒カット版) 開始から6秒後(=元曲8秒地点)にRUSH突入
+      scheduleRushStart(6000);
+    });
     
     // Spawn winner particles from the center of the screen
     const studyScreen = $('screen-study');
@@ -2679,13 +2691,9 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
         if (winDigit === 7) {
           playRushExtendSound();
         }
-      } else {
-        // RUSH突入演出: 「大当たりRUSH入」の演出に合わせて8秒後に赤くなる演出・タイマーを開始
-        setTimeout(() => {
-          if (!isPachinkoEnabled) return;
-          isRushActive = true;
-          startRush();
-        }, 8000);
+      } else if (winDigit === 7) {
+        // 777によるRUSH突入: 「大当たりRUSH入」の最初から再生するため8秒後にRUSH突入
+        scheduleRushStart(8000);
       }
     }
   } else {
@@ -3108,43 +3116,82 @@ function playWinFanfareSound() {
 // AUDIO FILE PLAYER (SE / 当たり音)
 // ============================================================
 let _currentAudioFile = null;
+let _audioPlayToken = 0;
 
-function playAudioFile(src, customVolume = null) {
+function playAudioFile(src, customVolume = null, startTime = 0, onEnded = null) {
   try {
+    const token = ++_audioPlayToken;
     const vol = customVolume !== null ? customVolume : volumeSettings.se;
-    if (vol <= 0) return null;
 
     if (_currentAudioFile) {
       _currentAudioFile.pause();
       _currentAudioFile.currentTime = 0;
     }
+
+    if (vol <= 0) {
+      if (typeof onEnded === 'function') onEnded();
+      return null;
+    }
+
     const audio = new Audio(src);
     audio.volume = Math.max(0, Math.min(1, vol));
-    audio.play().catch(e => console.warn('Audio play failed:', e));
     _currentAudioFile = audio;
+
+    if (typeof onEnded === 'function') {
+      audio.addEventListener('ended', () => {
+        if (token === _audioPlayToken) {
+          onEnded();
+        }
+      }, { once: true });
+    }
+
+    const startPlayback = () => {
+      if (token !== _audioPlayToken) return;
+      if (startTime > 0) {
+        try {
+          audio.currentTime = startTime;
+        } catch (err) {
+          console.warn('Seek failed:', err);
+        }
+      }
+      audio.play().catch(e => console.warn('Audio play failed:', e));
+    };
+
+    if (startTime > 0) {
+      audio.preload = 'auto';
+      if (audio.readyState >= 1) {
+        startPlayback();
+      } else {
+        audio.addEventListener('loadedmetadata', startPlayback, { once: true });
+        audio.load();
+      }
+    } else {
+      startPlayback();
+    }
+
     return audio;
   } catch (e) {
     console.warn('playAudioFile error:', e);
+    if (typeof onEnded === 'function') onEnded();
     return null;
   }
 }
 
 // 当たり音: ゾロ目の数字(1～9)ごとに専用音を再生 (音量は効果音設定連動)
-function playWinSound(digit, triggersRush, rushActive) {
-  if (!rushActive && triggersRush) {
-    // RUSH外からRUSH突入（777の50% または 普通当たりの1/20）→ 大当たりRUSH入.mp4
-    playAudioFile('大当たりRUSH入.mp4');
-    return;
-  }
+function playWinSound(digit, triggersRush, rushActive, onPromoRushAudioStart = null) {
   if (digit === 7) {
     if (rushActive) {
       // RUSH中に777 → RUSH延長音は playRushExtendSound() が担当
+    } else if (triggersRush) {
+      // 777によるRUSH突入 → 大当たりRUSH入.mp4 を最初から再生
+      playAudioFile('大当たりRUSH入.mp4');
     } else {
       // RUSH外 + 777 + RUSH落 → 大当たりRUSH落.mp4
       playAudioFile('大当たりRUSH落.mp4');
     }
     return;
   }
+
   // 1～9のゾロ目（7以外）
   const map = {
     1: { normal: '1111.mp4', rush: 'RUSH1111.mp4' },
@@ -3157,6 +3204,24 @@ function playWinSound(digit, triggersRush, rushActive) {
     9: { normal: '8888.mp3', rush: 'RUSH8888.mp3' }
   };
   const entry = map[digit];
+
+  if (!rushActive && triggersRush) {
+    // 1/20の大当たりルート: まず通常の当たり音を鳴らし、終了後に大当たりRUSH入.mp4の最初2秒を削って再生
+    const playPromoRush = () => {
+      playAudioFile('大当たりRUSH入.mp4', null, 2);
+      if (typeof onPromoRushAudioStart === 'function') {
+        onPromoRushAudioStart();
+      }
+    };
+    if (entry) {
+      playAudioFile(entry.normal, null, 0, playPromoRush);
+    } else {
+      playWinFanfareSound();
+      playPromoRush();
+    }
+    return;
+  }
+
   if (entry) {
     playAudioFile(rushActive ? entry.rush : entry.normal);
   } else {
