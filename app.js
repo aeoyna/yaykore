@@ -2604,12 +2604,13 @@ function runInstantSlotLottery() {
   let triggersRush = false;
 
   // 当たり数字の抽選:
-  // ・通常時 (RUSH外): 1, 3, 5, 7, 9 のみ当たり (5 / 729 ≒ 約0.69%)
-  // ・RUSH時: 1, 2, 3, 4, 5, 6, 7, 8, 9 すべて当たり (9 / 729 = 1 / 81 ≒ 約1.23%)
+  // ・通常時 (RUSH外): 1, 3, 5, 7, 9 のみ当たり。確率 1/87 (約1.15%)
+  //   → RUSH突入率: 0.14 * (1/87) ≒ 1/621 → 1000回抽選で80.0%が1回以上RUSH突入
+  // ・RUSH時: 1, 2, 3, 4, 5, 6, 7, 8, 9 すべて当たり。確率 1/25 (4.0%)
   const winningDigits = isRushActive
     ? [1, 2, 3, 4, 5, 6, 7, 8, 9]
     : [1, 3, 5, 7, 9];
-  const baseWinRate = winningDigits.length / 729;
+  const baseWinRate = isRushActive ? (1 / 25) : (1 / 87);
   const winRate = isRushActive ? baseWinRate : (baseWinRate * gachaProbabilityMultiplier);
   const roll = Math.random();
 
@@ -4826,7 +4827,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 28';
+const APP_VERSION = 'Ver. 29';
 
 async function initApp() {
   const versionEl = $('home-version-text');
