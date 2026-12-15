@@ -876,8 +876,8 @@ body::before {
   height: clamp(220px, 40vh, 340px);
   border-radius: var(--radius-xl);
   pointer-events: none;
-  background: transparent;
-  border: 1px solid rgba(59, 130, 246, 0.14);
+  background: linear-gradient(145deg, #0f1422 0%, #0a0d16 100%);
+  border: 1px solid rgba(59, 130, 246, 0.08);
   box-shadow: var(--shadow-sm);
   transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1), left 0.25s ease, width 0.25s ease, opacity 0.25s ease;
   user-select: none;
@@ -943,15 +943,15 @@ body::before {
 }
 
 .card-front {
-  background: rgba(7, 14, 26, 0.08);
-  border: 1.5px solid rgba(59, 130, 246, 0.35);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25), 0 0 24px rgba(59, 130, 246, 0.1);
+  background: linear-gradient(145deg, #0e1b30 0%, #070e1a 100%);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  box-shadow: var(--shadow-card), 0 0 40px rgba(59, 130, 246, 0.08);
 }
 
 .card-back {
-  background: rgba(7, 14, 26, 0.08);
-  border: 1.5px solid rgba(59, 130, 246, 0.35);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25), 0 0 24px rgba(59, 130, 246, 0.1);
+  background: linear-gradient(145deg, #0e1b30 0%, #070e1a 100%);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  box-shadow: var(--shadow-card), 0 0 40px rgba(59, 130, 246, 0.08);
   transform: rotateY(180deg);
 }
 
@@ -4035,9 +4035,9 @@ input, textarea {
 .study-bg-slot {
   position: absolute;
   inset: 0;
-  padding-top: 32px;
+  padding-bottom: clamp(56px, 9vh, 95px);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   gap: clamp(6px, 2.5vw, 22px);
   pointer-events: none;
