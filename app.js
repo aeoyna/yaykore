@@ -2855,15 +2855,16 @@ function spawnBrushStrokeForAction(cardEl, correct, isAuto) {
   const targetRect = targetEl.getBoundingClientRect();
 
   const sx = cardRect.left - studyRect.left + cardRect.width / 2;
-  const sy = cardRect.top - studyRect.top + cardRect.height / 2;
+  // 文字より上（カードの上端付近）から筆あとを開始する
+  const sy = cardRect.top - studyRect.top + 12;
   const ex = targetRect.left - studyRect.left + targetRect.width / 2;
   const ey = targetRect.top - studyRect.top + targetRect.height / 2;
 
   // 筆あとの優雅な弧を描くコントロールポイント
   const dx = ex - sx;
   const dy = ey - sy;
-  const cx = sx + dx * 0.45 + curveDir * 68 + (Math.random() - 0.5) * 20;
-  const cy = sy + dy * 0.55 - Math.abs(dx) * 0.15;
+  const cx = sx + dx * 0.45 + curveDir * 56 + (Math.random() - 0.5) * 16;
+  const cy = sy + dy * 0.55 - 16;
 
   // かすれ・毛先のサブ筆跡オフセットを生成
   const bristles = [
@@ -4887,7 +4888,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 39';
+const APP_VERSION = 'Ver. 40';
 
 async function initApp() {
   const versionEl = $('home-version-text');
