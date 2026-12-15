@@ -2145,7 +2145,7 @@ function updateMetroSyncUI() {
 }
 
 function setMetroBpm(newBpm, syncPhase = false) {
-  const clamped = Math.max(60, Math.min(180, Math.round(newBpm)));
+  const clamped = Math.max(60, Math.min(200, Math.round(newBpm)));
   metroBpm = clamped;
   const slider = $('slider-metro-bpm');
   const label = $('label-metro-bpm');
@@ -3336,11 +3336,11 @@ const BpmAnalyzer = {
       onset[f] = diff > 0 ? diff : 0;
     }
 
-    // 60〜180 BPM の範囲で自己相関コムフィルタスコアを計算
+    // 60〜200 BPM の範囲で自己相関コムフィルタスコアを計算
     let bestBpm = 120;
     let bestScore = -1;
 
-    for (let bpm = 60; bpm <= 180; bpm++) {
+    for (let bpm = 60; bpm <= 200; bpm++) {
       const periodFrames = (60.0 / bpm) * 100.0; // 100Hz単位の1拍周期
       const lag1 = Math.round(periodFrames);
       const lag2 = Math.round(periodFrames * 2);
@@ -4825,7 +4825,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 31';
+const APP_VERSION = 'Ver. 32';
 
 async function initApp() {
   const versionEl = $('home-version-text');
