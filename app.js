@@ -2499,11 +2499,10 @@ function runInstantSlotLottery() {
   let targetCombination = [];
   let triggersRush = false;
 
-  // 全カード抽選に合わせた確率設定:
-  // ・通常時: 1/99 (約1.01%、各ゾロ目 1/495) × リズム倍率 (従来の「1/5 × 5/99 = 1/99」と同等)
-  // ・RUSH中: 5/99 (約5.05%、各ゾロ目 1/99)
-  const winningDigits = [1, 3, 5, 7, 8];
-  const baseWinRate = isRushActive ? (5 / 99) : (1 / 99);
+  // 1～9の各ゾロ目 (111～999) が当たり: 9 / (9*9*9) = 1/81 (約1.23%)
+  // RUSH中の5/99特別確率は廃止し、通常・RUSH共通で1～9のゾロ目抽選を実施
+  const winningDigits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const baseWinRate = 1 / 81;
   const winRate = isRushActive ? baseWinRate : (baseWinRate * gachaProbabilityMultiplier);
   const roll = Math.random();
 
@@ -2516,8 +2515,8 @@ function runInstantSlotLottery() {
     if (isRushActive) {
       triggersRush = true;
     } else {
-      // 777当選時は50%の確率でRUSH突入
-      triggersRush = (winDigit === 7) ? (Math.random() < 0.5) : false;
+      // 777当選時は50%、それ以外の普通の当たりでも1/20 (5%)の確率で大当たりRUSH突入
+      triggersRush = (winDigit === 7) ? (Math.random() < 0.5) : (Math.random() < 1 / 20);
     }
   } else {
     // ハズレ目（3つ揃わない組み合わせ）
@@ -2597,12 +2596,12 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
           playRushExtendSound();
         }
       } else {
-        // RUSH突入演出: 「大当たりRUSH入」の演出に合わせて10秒後に赤くなる演出・タイマーを開始
+        // RUSH突入演出: 「大当たりRUSH入」の演出に合わせて8秒後に赤くなる演出・タイマーを開始
         setTimeout(() => {
           if (!isPachinkoEnabled) return;
           isRushActive = true;
           startRush();
-        }, 10000);
+        }, 8000);
       }
     }
   } else {
@@ -2637,7 +2636,7 @@ function startRush() {
     rushTimeRemaining = 100;
   }
   
-  showToast('🔥 RUSH ENTERED! 当選率5倍アップ 🔥');
+  showToast('🔥 RUSH ENTERED! 🔥');
   // 音は evaluateSlotResult の playWinSound内で再生済みのためここでは再生しない
   if (typeof BgmManager !== 'undefined') BgmManager.onRushStart();
   resumeRush();
@@ -2681,7 +2680,6 @@ function endRush() {
   pauseRush();
   
   showToast('RUSH ENDED');
-  playRushEndSound();
   resetRushUI();
   if (typeof BgmManager !== 'undefined') BgmManager.onRushEnd();
 }
@@ -3028,24 +3026,32 @@ function playAudioFile(src, customVolume = null) {
   }
 }
 
-// 当たり音: ゾロ目の数字ごとに専用音を再生 (音量は効果音設定連動)
+// 当たり音: ゾロ目の数字(1～9)ごとに専用音を再生 (音量は効果音設定連動)
 function playWinSound(digit, triggersRush, rushActive) {
+  if (!rushActive && triggersRush) {
+    // RUSH外からRUSH突入（777の50% または 普通当たりの1/20）→ 大当たりRUSH入.mp4
+    playAudioFile('大当たりRUSH入.mp4');
+    return;
+  }
   if (digit === 7) {
     if (rushActive) {
       // RUSH中に777 → RUSH延長音は playRushExtendSound() が担当
-    } else if (triggersRush) {
-      playAudioFile('大当たりRUSH入.mp4');
     } else {
+      // RUSH外 + 777 + RUSH落 → 大当たりRUSH落.mp4
       playAudioFile('大当たりRUSH落.mp4');
     }
     return;
   }
-  // 777 以外のゾロ目
+  // 1～9のゾロ目（7以外）
   const map = {
-    1: { normal: '1111.mp4',  rush: 'RUSH1111.mp4' },
-    3: { normal: '3333.mp3',  rush: 'RUSH3333.mp3' },
-    5: { normal: '5555.mp4',  rush: 'RUSH5555.mp3' },
-    8: { normal: '8888.mp3',  rush: 'RUSH8888.mp3' },
+    1: { normal: '1111.mp4', rush: 'RUSH1111.mp4' },
+    2: { normal: '1111.mp4', rush: 'RUSH1111.mp4' },
+    3: { normal: '3333.mp3', rush: 'RUSH3333.mp3' },
+    4: { normal: '3333.mp3', rush: 'RUSH3333.mp3' },
+    5: { normal: '5555.mp4', rush: 'RUSH5555.mp3' },
+    6: { normal: '5555.mp4', rush: 'RUSH5555.mp3' },
+    8: { normal: '8888.mp3', rush: 'RUSH8888.mp3' },
+    9: { normal: '8888.mp3', rush: 'RUSH8888.mp3' }
   };
   const entry = map[digit];
   if (entry) {
