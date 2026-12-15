@@ -2663,12 +2663,20 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
 
   statusEl.className = 'pachinko-status-mini';
   const bgSlot = $('study-bg-slot');
-  if (bgSlot) bgSlot.classList.remove('win-flash');
+  const reels = [$('reel-0'), $('reel-1'), $('reel-2')];
+  if (bgSlot) bgSlot.classList.remove('win-flash', 'win-777');
+  reels.forEach(r => { if (r) r.classList.remove('win-777'); });
   
   if (isWin) {
     statusEl.textContent = 'WIN!';
     statusEl.classList.add('win-flash');
-    if (bgSlot) bgSlot.classList.add('win-flash');
+    if (bgSlot) {
+      bgSlot.classList.add('win-flash');
+      if (winDigit === 7) bgSlot.classList.add('win-777');
+    }
+    if (winDigit === 7) {
+      reels.forEach(r => { if (r) r.classList.add('win-777'); });
+    }
     
     if (triggersRush) {
       sessionJackpots++;
@@ -2697,7 +2705,8 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
       if (!isPachinkoEnabled) return;
       statusEl.classList.remove('win-flash');
       statusEl.textContent = 'READY';
-      if (bgSlot) bgSlot.classList.remove('win-flash');
+      if (bgSlot) bgSlot.classList.remove('win-flash', 'win-777');
+      reels.forEach(r => { if (r) r.classList.remove('win-777'); });
     }, 2200);
 
     if (triggersRush) {
@@ -4915,7 +4924,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 43';
+const APP_VERSION = 'Ver. 44';
 
 async function initApp() {
   const versionEl = $('home-version-text');
