@@ -1001,19 +1001,11 @@ function animateCardOut(correct, callback, isAuto = false) {
     return;
   }
 
-  // Spawn particle effect floating upwards from the card position
+  // 筆あと（Brush Stroke）エフェクトをターゲットボックスへ伸ばす
   try {
-    const rect = el.getBoundingClientRect();
-    const studyScreen = $('screen-study');
-    if (studyScreen) {
-      const studyRect = studyScreen.getBoundingClientRect();
-      const canvasX = rect.left - studyRect.left + rect.width / 2;
-      const canvasY = rect.top - studyRect.top + rect.height / 2;
-      const pColor = isAuto ? '#60a5fa' : (correct ? '#34d399' : '#f87171');
-      spawnParticles(canvasX, canvasY, pColor);
-    }
+    spawnBrushStrokeForAction(el, correct, isAuto);
   } catch (e) {
-    console.error('Failed to spawn particles:', e);
+    console.error('Failed to spawn brush stroke:', e);
   }
 
   // 1. Swipe out the current card
@@ -2251,30 +2243,6 @@ function awardRhythmBonus(points, message, multiplier, isOnBeat = true) {
     animateScoreIncrease(points);
     playRhythmBonusSound();
   }
-  
-  // card-stack 内に追加することでスコア領域に被らないようにする
-  const container = $('card-stack');
-  if (container) {
-    const feedback = document.createElement('div');
-    feedback.className = `rhythm-feedback ${isOnBeat ? 'on-beat' : 'off-beat'}`;
-    
-    let multText = `x${multiplier.toFixed(2)}`;
-    feedback.innerHTML = `
-      <span class="rhythm-msg">${message}</span>
-      <span class="rhythm-mult">${multText} CHANCE</span>
-      ${points > 0 ? `<span class="rhythm-pts">+${points}</span>` : ''}
-    `;
-    
-    // card-stack 中央付近に配置（ランダムに少しずらす）
-    feedback.style.left = `calc(50% + ${(Math.random() - 0.5) * 50}px)`;
-    feedback.style.top = `calc(50% + ${(Math.random() - 0.5) * 20}px)`;
-    
-    container.appendChild(feedback);
-    
-    setTimeout(() => {
-      feedback.remove();
-    }, 800);
-  }
 }
 
 function playRhythmBonusSound() {
@@ -2697,15 +2665,6 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
       // 1/20の大当たりルート: 通常当たり音終了後、大当たりRUSH入.mp4 (2秒カット版) 開始から6秒後(=元曲8秒地点)にRUSH突入
       scheduleRushStart(6000);
     });
-    
-    // Spawn winner particles from the center of the screen
-    const studyScreen = $('screen-study');
-    if (studyScreen) {
-      const studyRect = studyScreen.getBoundingClientRect();
-      const x = studyRect.width / 2;
-      const y = studyRect.height / 2;
-      spawnParticles(x, y, '#fbbf24');
-    }
 
     _slotResultTimer = setTimeout(() => {
       if (!isPachinkoEnabled) return;
@@ -2851,55 +2810,164 @@ function resizeParticleCanvas() {
   }
 }
 
-function spawnParticles(x, y, color) {
-  for (let i = 0; i < 40; i++) {
-    particles.push({
-      x: x + (Math.random() - 0.5) * 80,
-      y: y + (Math.random() - 0.5) * 120,
-      vx: (Math.random() - 0.5) * 4,
-      vy: -Math.random() * 6 - 3, // fly upwards
-      alpha: 1.0,
-      decay: Math.random() * 0.015 + 0.01,
-      size: Math.random() * 4 + 2,
-      color: color || '#fbbf24'
-    });
+let brushStrokes = [];
+
+function spawnBrushStrokeForAction(cardEl, correct, isAuto) {
+  if (!particleCanvas || !particleCtx || !cardEl) return;
+  const studyScreen = $('screen-study');
+  if (!studyScreen) return;
+
+  // Canvasサイズを最新化
+  const studyRect = studyScreen.getBoundingClientRect();
+  if (particleCanvas.width !== studyRect.width || particleCanvas.height !== studyRect.height) {
+    particleCanvas.width = studyRect.width;
+    particleCanvas.height = studyRect.height;
   }
-  
+
+  let targetEl = null;
+  let color = '#34d399';
+  let glowColor = 'rgba(52, 211, 153, 0.85)';
+  let curveDir = 1;
+
+  if (isAuto) {
+    // オートモード時 → スロットボックスへ（サイバーブルー）
+    targetEl = $('btn-pachinko-score');
+    color = '#38bdf8';
+    glowColor = 'rgba(56, 189, 248, 0.85)';
+    curveDir = (Math.random() > 0.5 ? 1 : -1) * 0.5;
+  } else if (correct) {
+    // 覚えた時 → 覚えたボックスへ（緑色）
+    targetEl = $('btn-show-correct');
+    color = '#34d399';
+    glowColor = 'rgba(52, 211, 153, 0.9)';
+    curveDir = 1;
+  } else {
+    // 学習中の時 → 学習中ボックスへ（赤色）
+    targetEl = $('btn-show-learning');
+    color = '#f87171';
+    glowColor = 'rgba(248, 113, 113, 0.9)';
+    curveDir = -1;
+  }
+
+  if (!targetEl) return;
+
+  const cardRect = cardEl.getBoundingClientRect();
+  const targetRect = targetEl.getBoundingClientRect();
+
+  const sx = cardRect.left - studyRect.left + cardRect.width / 2;
+  const sy = cardRect.top - studyRect.top + cardRect.height / 2;
+  const ex = targetRect.left - studyRect.left + targetRect.width / 2;
+  const ey = targetRect.top - studyRect.top + targetRect.height / 2;
+
+  // 筆あとの優雅な弧を描くコントロールポイント
+  const dx = ex - sx;
+  const dy = ey - sy;
+  const cx = sx + dx * 0.45 + curveDir * 68 + (Math.random() - 0.5) * 20;
+  const cy = sy + dy * 0.55 - Math.abs(dx) * 0.15;
+
+  // かすれ・毛先のサブ筆跡オフセットを生成
+  const bristles = [
+    { offsetX: 0, offsetY: 0, widthMul: 1.0, alphaMul: 1.0 },
+    { offsetX: -5, offsetY: 3, widthMul: 0.42, alphaMul: 0.65 },
+    { offsetX: 6, offsetY: -3, widthMul: 0.35, alphaMul: 0.55 },
+    { offsetX: -2, offsetY: -6, widthMul: 0.25, alphaMul: 0.45 }
+  ];
+
+  brushStrokes.push({
+    sx, sy, cx, cy, ex, ey,
+    color,
+    glowColor,
+    bristles,
+    targetEl,
+    hitTriggered: false,
+    startTime: performance.now(),
+    growDuration: 260,   // カードからボックスへ伸びきる時間(ms)
+    fadeDuration: 420    // 消えるまでの余韻(ms)
+  });
+
   if (!particleAnimationId) {
-    updateParticles();
+    updateBrushStrokes();
   }
 }
 
-function updateParticles() {
+function evalQuadBezier(p0, p1, p2, t) {
+  const inv = 1 - t;
+  return inv * inv * p0 + 2 * inv * t * p1 + t * t * p2;
+}
+
+function updateBrushStrokes() {
   if (!particleCanvas || !particleCtx) return;
   particleCtx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
-  
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.x += p.vx;
-    p.y += p.vy;
-    p.alpha -= p.decay;
-    
-    if (p.alpha <= 0) {
-      particles.splice(i, 1);
-    } else {
-      particleCtx.save();
-      particleCtx.globalAlpha = p.alpha;
-      
-      // glow
-      particleCtx.shadowBlur = p.size * 2;
-      particleCtx.shadowColor = p.color;
-      
-      particleCtx.fillStyle = p.color;
-      particleCtx.beginPath();
-      particleCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      particleCtx.fill();
-      particleCtx.restore();
+
+  const now = performance.now();
+
+  for (let i = brushStrokes.length - 1; i >= 0; i--) {
+    const s = brushStrokes[i];
+    const elapsed = now - s.startTime;
+    const totalDuration = s.growDuration + s.fadeDuration;
+
+    if (elapsed >= totalDuration) {
+      brushStrokes.splice(i, 1);
+      continue;
+    }
+
+    const headT = Math.min(1, 1 - Math.pow(1 - Math.min(1, elapsed / s.growDuration), 3));
+    const fadeProgress = elapsed > s.growDuration ? (elapsed - s.growDuration) / s.fadeDuration : 0;
+    const tailT = fadeProgress * 0.92;
+    const globalAlpha = Math.max(0, 1 - fadeProgress);
+
+    // ターゲット到達時にボックスをふわっと光らせる
+    if (headT >= 0.96 && !s.hitTriggered) {
+      s.hitTriggered = true;
+      if (s.targetEl) {
+        s.targetEl.classList.remove('brush-hit');
+        void s.targetEl.offsetWidth;
+        s.targetEl.classList.add('brush-hit');
+        setTimeout(() => {
+          if (s.targetEl) s.targetEl.classList.remove('brush-hit');
+        }, 380);
+      }
+    }
+
+    if (headT > tailT) {
+      const steps = 28;
+      s.bristles.forEach(b => {
+        particleCtx.save();
+        particleCtx.lineCap = 'round';
+        particleCtx.lineJoin = 'round';
+        particleCtx.strokeStyle = s.color;
+        particleCtx.shadowBlur = 14 * b.widthMul;
+        particleCtx.shadowColor = s.glowColor;
+
+        for (let k = 0; k < steps; k++) {
+          const frac0 = k / steps;
+          const frac1 = (k + 1) / steps;
+          const t0 = tailT + (headT - tailT) * frac0;
+          const t1 = tailT + (headT - tailT) * frac1;
+
+          const x0 = evalQuadBezier(s.sx, s.cx, s.ex, t0) + b.offsetX * (1 - t0 * 0.5);
+          const y0 = evalQuadBezier(s.sy, s.cy, s.ey, t0) + b.offsetY * (1 - t0 * 0.5);
+          const x1 = evalQuadBezier(s.sx, s.cx, s.ex, t1) + b.offsetX * (1 - t1 * 0.5);
+          const y1 = evalQuadBezier(s.sy, s.cy, s.ey, t1) + b.offsetY * (1 - t1 * 0.5);
+
+          // 筆の入り〜抜き形状: 根元が細く、中腹が太く、先端(head)が鋭い
+          const taper = Math.sin(Math.pow(frac1, 0.75) * Math.PI);
+          const w = Math.max(0.8, 16 * b.widthMul * (0.25 + 0.85 * taper) * (1 - fadeProgress * 0.5));
+
+          particleCtx.globalAlpha = globalAlpha * b.alphaMul * (0.4 + 0.6 * frac1);
+          particleCtx.lineWidth = w;
+          particleCtx.beginPath();
+          particleCtx.moveTo(x0, y0);
+          particleCtx.lineTo(x1, y1);
+          particleCtx.stroke();
+        }
+        particleCtx.restore();
+      });
     }
   }
-  
-  if (particles.length > 0) {
-    particleAnimationId = requestAnimationFrame(updateParticles);
+
+  if (brushStrokes.length > 0) {
+    particleAnimationId = requestAnimationFrame(updateBrushStrokes);
   } else {
     particleAnimationId = null;
   }
@@ -4091,12 +4159,6 @@ const StreakManager = {
 
   celebrateGoal() {
     showToast(`🔥 今日の目標15分達成！連続${this.data.currentStreak}日ログイン記録！`, 4000);
-    const studyScreen = $('screen-study');
-    if (studyScreen) {
-      const rect = studyScreen.getBoundingClientRect();
-      spawnParticles(rect.width / 2, rect.height / 3, '#f97316');
-      spawnParticles(rect.width / 2, rect.height / 3, '#fbbf24');
-    }
   },
 
   updateUI() {
@@ -4825,7 +4887,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 38';
+const APP_VERSION = 'Ver. 39';
 
 async function initApp() {
   const versionEl = $('home-version-text');

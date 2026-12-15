@@ -4090,6 +4090,19 @@ input, textarea {
   user-select: none;
 }
 
+/* Brush Stroke Target Hit Pulse */
+@keyframes brushTargetHit {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.1); filter: brightness(1.35); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+.stat-badge.brush-hit,
+.study-score-badge.brush-hit {
+  animation: brushTargetHit 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+
 
 
 
