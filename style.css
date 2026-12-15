@@ -1926,21 +1926,21 @@ input, textarea {
    ============================ */
 .study-metronome {
   position: relative;
-  z-index: 3;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
   max-width: 480px;
-  background: rgba(10, 12, 16, 0.55);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   padding: 12px 20px;
   padding-bottom: max(12px, env(safe-area-inset-bottom));
   gap: 16px;
   box-sizing: border-box;
-  backdrop-filter: blur(16px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   z-index: 50;
   flex-shrink: 0;
 }
