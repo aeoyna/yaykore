@@ -4825,7 +4825,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 34';
+const APP_VERSION = 'Ver. 35';
 
 async function initApp() {
   const versionEl = $('home-version-text');
