@@ -2102,6 +2102,51 @@ function metroScheduler() {
   metroTimerId = setTimeout(metroScheduler, lookahead);
 }
 
+const METRO_SYNC_KEY = 'swipecard_metro_sync';
+let isMetroBgmSync = loadMetroSync();
+
+function loadMetroSync() {
+  try {
+    const val = localStorage.getItem(METRO_SYNC_KEY);
+    return val === null ? true : val === 'true';
+  } catch {
+    return true;
+  }
+}
+
+function saveMetroSync(val) {
+  try {
+    localStorage.setItem(METRO_SYNC_KEY, String(val));
+  } catch {}
+}
+
+function updateMetroSyncUI() {
+  const btn = $('btn-metro-sync');
+  if (btn) {
+    btn.classList.toggle('active', isMetroBgmSync);
+    btn.title = isMetroBgmSync ? '曲のBPMと拍に自動同期 (ON)' : '曲との自動同期 (OFF)';
+  }
+}
+
+function setMetroBpm(newBpm, syncPhase = false) {
+  const clamped = Math.max(60, Math.min(180, Math.round(newBpm)));
+  metroBpm = clamped;
+  const slider = $('slider-metro-bpm');
+  const label = $('label-metro-bpm');
+  if (slider) slider.value = clamped;
+  if (label) label.textContent = `${clamped} BPM`;
+
+  if (isMetroPlaying && audioCtx) {
+    if (syncPhase && typeof BgmManager !== 'undefined') {
+      BgmManager.alignMetronomePhase();
+    } else {
+      metroStartTime = audioCtx.currentTime;
+      currentBeat = 0;
+      nextNoteTime = metroStartTime;
+    }
+  }
+}
+
 function toggleMetronome() {
   if (!audioCtx) {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -2118,10 +2163,21 @@ function toggleMetronome() {
     currentBeat = 0;
     metroStartTime = audioCtx.currentTime; // Track absolute start time of metronome session
     nextNoteTime = metroStartTime;
-    btn.classList.add('playing');
-    btn.querySelector('.icon-play').classList.add('hidden');
-    btn.querySelector('.icon-stop').classList.remove('hidden');
+    if (btn) {
+      btn.classList.add('playing');
+      btn.querySelector('.icon-play').classList.add('hidden');
+      btn.querySelector('.icon-stop').classList.remove('hidden');
+    }
+    if (isMetroBgmSync && typeof BgmManager !== 'undefined') {
+      BgmManager.syncActiveTrackToMetronome(true);
+    }
     metroScheduler();
+  }
+}
+
+function startMetronome() {
+  if (!isMetroPlaying) {
+    toggleMetronome();
   }
 }
 
@@ -2230,16 +2286,41 @@ $('btn-metro-toggle').addEventListener('click', toggleMetronome);
 if ($('btn-auto-flip-toggle')) {
   $('btn-auto-flip-toggle').addEventListener('click', toggleAutoFlip);
 }
+if ($('btn-metro-sync')) {
+  $('btn-metro-sync').addEventListener('click', () => {
+    isMetroBgmSync = !isMetroBgmSync;
+    saveMetroSync(isMetroBgmSync);
+    updateMetroSyncUI();
+    if (isMetroBgmSync) {
+      if (typeof BgmManager !== 'undefined') {
+        const synced = BgmManager.syncActiveTrackToMetronome(true);
+        if (synced) {
+          showToast(`🎵 音楽のテンポ (${metroBpm} BPM) に同期しました`);
+        } else {
+          showToast('🎵 曲のBPM自動同期: ON');
+        }
+      }
+    } else {
+      showToast('✋ 曲との自動同期: OFF (手動BPM)');
+    }
+  });
+}
 $('slider-metro-bpm').addEventListener('input', e => {
+  if (isMetroBgmSync) {
+    isMetroBgmSync = false;
+    saveMetroSync(false);
+    updateMetroSyncUI();
+  }
   metroBpm = parseInt(e.target.value);
   $('label-metro-bpm').textContent = `${metroBpm} BPM`;
-  if (isMetroPlaying) {
+  if (isMetroPlaying && audioCtx) {
     // Reset alignment after BPM change to ensure rhythm game timing sync
     metroStartTime = audioCtx.currentTime;
     currentBeat = 0;
     nextNoteTime = metroStartTime;
   }
 });
+updateMetroSyncUI();
 
 // ============================================================
 // AUDIO CONTEXT HELPER
@@ -2906,6 +2987,25 @@ async function deleteBgmTrack(type) {
   });
 }
 
+async function updateBgmTrackMeta(type, bpm, beatOffset) {
+  const db = await openBgmDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(BGM_STORE_NAME, 'readwrite');
+    const store = tx.objectStore(BGM_STORE_NAME);
+    const getReq = store.get(type);
+    getReq.onsuccess = () => {
+      const record = getReq.result;
+      if (!record) return resolve();
+      record.bpm = bpm;
+      record.beatOffset = beatOffset;
+      const putReq = store.put(record);
+      putReq.onsuccess = () => resolve();
+      putReq.onerror = () => reject(putReq.error);
+    };
+    getReq.onerror = () => reject(getReq.error);
+  });
+}
+
 // ============================================================
 // AUDIO SOUND SYNTHESIS (SE)
 // ============================================================
@@ -3077,12 +3177,122 @@ function playRushEndSound() {
 }
 
 // ============================================================
-// BGM MANAGER (IndexedDB & 3系統音量制御)
+// BPM & BEAT PHASE ANALYZER (Web Audio API オンセット・テンポ自動解析)
+// ============================================================
+const BpmAnalyzer = {
+  async analyzeBlob(blob) {
+    if (!blob) return null;
+    let tempCtx = null;
+    try {
+      const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtxClass) return null;
+      tempCtx = new AudioCtxClass();
+      const arrayBuf = await blob.arrayBuffer();
+      const audioBuffer = await tempCtx.decodeAudioData(arrayBuf);
+      return this.estimateFromAudioBuffer(audioBuffer);
+    } catch (e) {
+      console.warn('BPM analysis failed:', e);
+      return null;
+    } finally {
+      if (tempCtx && typeof tempCtx.close === 'function') {
+        tempCtx.close().catch(() => {});
+      }
+    }
+  },
+
+  estimateFromAudioBuffer(audioBuffer) {
+    const sampleRate = audioBuffer.sampleRate;
+    const numChannels = audioBuffer.numberOfChannels;
+    // 解析負荷を抑えるため先頭45秒（短い曲は全尺）を対象とする
+    const maxSamples = Math.min(audioBuffer.length, Math.floor(sampleRate * 45));
+    const step = Math.max(1, Math.floor(sampleRate * 0.01)); // 10msフレーム (100Hz)
+    const numFrames = Math.floor(maxSamples / step);
+    if (numFrames < 300) return { bpm: 120, beatOffset: 0 };
+
+    // モノラルダウンミックス & 10msごとのRMSエネルギー抽出
+    const ch0 = audioBuffer.getChannelData(0);
+    const ch1 = numChannels > 1 ? audioBuffer.getChannelData(1) : null;
+    const env = new Float32Array(numFrames);
+
+    for (let f = 0; f < numFrames; f++) {
+      const start = f * step;
+      const end = Math.min(maxSamples, start + step);
+      let sumSq = 0;
+      for (let i = start; i < end; i++) {
+        const s = ch1 ? 0.5 * (ch0[i] + ch1[i]) : ch0[i];
+        sumSq += s * s;
+      }
+      env[f] = Math.sqrt(sumSq / (end - start));
+    }
+
+    // オンセット信号（エネルギーの立ち上がり微分）
+    const onset = new Float32Array(numFrames);
+    for (let f = 1; f < numFrames; f++) {
+      const diff = env[f] - env[f - 1];
+      onset[f] = diff > 0 ? diff : 0;
+    }
+
+    // 60〜180 BPM の範囲で自己相関コムフィルタスコアを計算
+    let bestBpm = 120;
+    let bestScore = -1;
+
+    for (let bpm = 60; bpm <= 180; bpm++) {
+      const periodFrames = (60.0 / bpm) * 100.0; // 100Hz単位の1拍周期
+      const lag1 = Math.round(periodFrames);
+      const lag2 = Math.round(periodFrames * 2);
+      const lag4 = Math.round(periodFrames * 4);
+
+      let score = 0;
+      for (let f = 0; f < numFrames; f++) {
+        const o = onset[f];
+        if (o <= 0) continue;
+        if (f + lag1 < numFrames) score += o * onset[f + lag1] * 1.0;
+        if (f + lag2 < numFrames) score += o * onset[f + lag2] * 0.65;
+        if (f + lag4 < numFrames) score += o * onset[f + lag4] * 0.4;
+      }
+
+      // 人の聴感上自然な拍帯域（120 BPM付近）に緩やかな重み付けを行い倍/半テンポ誤認を抑制
+      const prior = Math.exp(-0.5 * Math.pow((bpm - 122) / 42, 2));
+      const weightedScore = score * (0.75 + 0.25 * prior);
+
+      if (weightedScore > bestScore) {
+        bestScore = weightedScore;
+        bestBpm = bpm;
+      }
+    }
+
+    // 推定BPMの周期上で、オンセットが最も一致する拍の位相（beatOffset秒）を特定
+    const periodFrames = (60.0 / bestBpm) * 100.0;
+    const maxOffsetSteps = Math.max(1, Math.round(periodFrames));
+    let bestOffsetStep = 0;
+    let bestPhaseScore = -1;
+
+    for (let off = 0; off < maxOffsetSteps; off++) {
+      let phaseScore = 0;
+      for (let k = 0; ; k++) {
+        const idx = Math.round(off + k * periodFrames);
+        if (idx >= numFrames) break;
+        phaseScore += onset[idx];
+        if (idx + 1 < numFrames) phaseScore += onset[idx + 1] * 0.5;
+      }
+      if (phaseScore > bestPhaseScore) {
+        bestPhaseScore = phaseScore;
+        bestOffsetStep = off;
+      }
+    }
+
+    const beatOffset = bestOffsetStep * 0.01;
+    return { bpm: bestBpm, beatOffset };
+  }
+};
+
+// ============================================================
+// BGM MANAGER (IndexedDB & 3系統音量制御 & BPM自動同期)
 // ============================================================
 const BgmManager = {
   tracks: {
-    normal: { name: '', blob: null, audio: null, objectUrl: null },
-    rush:   { name: '', blob: null, audio: null, objectUrl: null }
+    normal: { name: '', blob: null, audio: null, objectUrl: null, bpm: null, beatOffset: 0, isAnalyzing: false },
+    rush:   { name: '', blob: null, audio: null, objectUrl: null, bpm: null, beatOffset: 0, isAnalyzing: false }
   },
   previewAudio: null,
   previewType: null,
@@ -3100,7 +3310,10 @@ const BgmManager = {
     try {
       const data = await getBgmTrack(type);
       if (data && data.blob) {
-        this.setTrackAudio(type, data.name, data.blob);
+        this.setTrackAudio(type, data.name, data.blob, data.bpm || null, data.beatOffset || 0);
+        if (!data.bpm) {
+          this.analyzeTrackBpm(type);
+        }
       } else {
         this.clearTrack(type, false);
       }
@@ -3109,17 +3322,77 @@ const BgmManager = {
     }
   },
 
-  setTrackAudio(type, name, blob) {
+  setTrackAudio(type, name, blob, bpm = null, beatOffset = 0) {
     const t = this.tracks[type];
     if (t.objectUrl) {
       try { URL.revokeObjectURL(t.objectUrl); } catch {}
     }
     t.name = name;
     t.blob = blob;
+    t.bpm = bpm;
+    t.beatOffset = beatOffset;
+    t.isAnalyzing = false;
     t.objectUrl = URL.createObjectURL(blob);
     t.audio = new Audio(t.objectUrl);
     t.audio.loop = true;
     t.audio.volume = type === 'normal' ? volumeSettings.normalBgm : volumeSettings.rushBgm;
+  },
+
+  async analyzeTrackBpm(type) {
+    const t = this.tracks[type];
+    if (!t || !t.blob || t.isAnalyzing) return;
+    t.isAnalyzing = true;
+    this.updateUI();
+    try {
+      const res = await BpmAnalyzer.analyzeBlob(t.blob);
+      if (res && res.bpm) {
+        t.bpm = res.bpm;
+        t.beatOffset = res.beatOffset || 0;
+        await updateBgmTrackMeta(type, t.bpm, t.beatOffset);
+        this.syncActiveTrackToMetronome(true);
+      }
+    } catch (e) {
+      console.warn(`Failed to analyze BPM for ${type}:`, e);
+    } finally {
+      t.isAnalyzing = false;
+      this.updateUI();
+    }
+  },
+
+  getActiveTrack() {
+    if (isRushActive && rushTimeRemaining > 0 && this.tracks.rush && this.tracks.rush.blob) {
+      return this.tracks.rush;
+    }
+    if (this.tracks.normal && this.tracks.normal.blob) {
+      return this.tracks.normal;
+    }
+    return null;
+  },
+
+  syncActiveTrackToMetronome(forcePhaseAlign = false) {
+    if (typeof isMetroBgmSync === 'undefined' || !isMetroBgmSync) return false;
+    const track = this.getActiveTrack();
+    if (!track || !track.bpm) return false;
+    setMetroBpm(track.bpm, forcePhaseAlign);
+    return true;
+  },
+
+  alignMetronomePhase() {
+    if (!isMetroPlaying || !audioCtx) return;
+    const track = this.getActiveTrack();
+    if (!track || !track.audio || track.audio.paused) return;
+
+    const period = 60.0 / metroBpm;
+    const offset = track.beatOffset || 0;
+    const cur = track.audio.currentTime;
+    // 次の拍までの残り秒数を計算してスケジューラを曲のビートに合わせる
+    let phase = (cur - offset) % period;
+    if (phase < 0) phase += period;
+    const waitSec = phase < 0.02 ? 0 : (period - phase);
+
+    const now = audioCtx.currentTime;
+    nextNoteTime = now + waitSec;
+    metroStartTime = nextNoteTime;
   },
 
   clearTrack(type, revoke = true) {
@@ -3133,6 +3406,9 @@ const BgmManager = {
     }
     t.name = '';
     t.blob = null;
+    t.bpm = null;
+    t.beatOffset = 0;
+    t.isAnalyzing = false;
     t.objectUrl = null;
   },
 
@@ -3149,7 +3425,15 @@ const BgmManager = {
       normalNameEl.classList.toggle('has-file', hasNormal);
     }
     if (normalStatusEl) {
-      normalStatusEl.textContent = hasNormal ? '設定済' : '未設定';
+      if (!hasNormal) {
+        normalStatusEl.textContent = '未設定';
+      } else if (this.tracks.normal.isAnalyzing) {
+        normalStatusEl.textContent = 'BPM解析中...';
+      } else if (this.tracks.normal.bpm) {
+        normalStatusEl.textContent = `設定済 (${this.tracks.normal.bpm} BPM)`;
+      } else {
+        normalStatusEl.textContent = '設定済';
+      }
       normalStatusEl.classList.toggle('configured', hasNormal);
     }
     if (normalPrevBtn) normalPrevBtn.disabled = !hasNormal;
@@ -3167,7 +3451,15 @@ const BgmManager = {
       rushNameEl.classList.toggle('has-file', hasRush);
     }
     if (rushStatusEl) {
-      rushStatusEl.textContent = hasRush ? '設定済' : '未設定';
+      if (!hasRush) {
+        rushStatusEl.textContent = '未設定';
+      } else if (this.tracks.rush.isAnalyzing) {
+        rushStatusEl.textContent = 'BPM解析中...';
+      } else if (this.tracks.rush.bpm) {
+        rushStatusEl.textContent = `設定済 (${this.tracks.rush.bpm} BPM)`;
+      } else {
+        rushStatusEl.textContent = '設定済';
+      }
       rushStatusEl.classList.toggle('configured', hasRush);
     }
     if (rushPrevBtn) rushPrevBtn.disabled = !hasRush;
@@ -3320,6 +3612,11 @@ const BgmManager = {
       this.setTrackAudio(type, file.name, file);
       this.updateUI();
       showToast(`🎵 ${type === 'normal' ? '通常BGM' : 'RUSH BGM'}を保存しました`);
+      await this.analyzeTrackBpm(type);
+      const t = this.tracks[type];
+      if (t && t.bpm) {
+        showToast(`🥁 テンポ解析完了: ${t.bpm} BPM`);
+      }
     } catch (e) {
       console.error('Failed to save BGM:', e);
       showToast('⚠️ 保存に失敗しました');
@@ -3406,13 +3703,17 @@ const BgmManager = {
       if (this.tracks.normal.audio) this.tracks.normal.audio.pause();
       if (this.tracks.rush.audio) {
         this.tracks.rush.audio.volume = volumeSettings.rushBgm;
-        this.tracks.rush.audio.play().catch(e => console.log('Rush autoplay blocked:', e));
+        this.tracks.rush.audio.play().then(() => {
+          this.syncActiveTrackToMetronome(true);
+        }).catch(e => console.log('Rush autoplay blocked:', e));
       }
     } else {
       if (this.tracks.rush.audio) this.tracks.rush.audio.pause();
       if (this.tracks.normal.audio) {
         this.tracks.normal.audio.volume = volumeSettings.normalBgm;
-        this.tracks.normal.audio.play().catch(e => console.log('Normal autoplay blocked:', e));
+        this.tracks.normal.audio.play().then(() => {
+          this.syncActiveTrackToMetronome(true);
+        }).catch(e => console.log('Normal autoplay blocked:', e));
       }
     }
     this.updateHeaderBgmBtn();
@@ -3433,7 +3734,9 @@ const BgmManager = {
     if (this.tracks.rush.audio) {
       this.tracks.rush.audio.currentTime = 0;
       this.tracks.rush.audio.volume = volumeSettings.rushBgm;
-      this.tracks.rush.audio.play().catch(e => console.log('Rush BGM play blocked:', e));
+      this.tracks.rush.audio.play().then(() => {
+        this.syncActiveTrackToMetronome(true);
+      }).catch(e => console.log('Rush BGM play blocked:', e));
     }
     this.updateHeaderBgmBtn();
   },
@@ -3450,7 +3753,9 @@ const BgmManager = {
     const studyActive = $('screen-study') && $('screen-study').classList.contains('active');
     if (studyActive && this.tracks.normal.audio) {
       this.tracks.normal.audio.volume = volumeSettings.normalBgm;
-      this.tracks.normal.audio.play().catch(e => console.log('Normal BGM resume blocked:', e));
+      this.tracks.normal.audio.play().then(() => {
+        this.syncActiveTrackToMetronome(true);
+      }).catch(e => console.log('Normal BGM resume blocked:', e));
     }
     this.updateHeaderBgmBtn();
   }
