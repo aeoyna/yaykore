@@ -876,7 +876,7 @@ body::before {
   height: clamp(220px, 40vh, 340px);
   border-radius: var(--radius-xl);
   pointer-events: none;
-  background: linear-gradient(145deg, #0f1422 0%, #0a0d16 100%);
+  background: linear-gradient(145deg, rgba(15, 20, 34, 0.52) 0%, rgba(10, 13, 22, 0.58) 100%);
   border: 1px solid rgba(59, 130, 246, 0.08);
   box-shadow: var(--shadow-sm);
   transition: transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1), left 0.25s ease, width 0.25s ease, opacity 0.25s ease;
@@ -943,14 +943,18 @@ body::before {
 }
 
 .card-front {
-  background: linear-gradient(145deg, #0e1b30 0%, #070e1a 100%);
-  border: 1px solid rgba(59, 130, 246, 0.2);
+  background: linear-gradient(145deg, rgba(14, 27, 48, 0.72) 0%, rgba(7, 14, 26, 0.80) 100%);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid rgba(59, 130, 246, 0.22);
   box-shadow: var(--shadow-card), 0 0 40px rgba(59, 130, 246, 0.08);
 }
 
 .card-back {
-  background: linear-gradient(145deg, #0e1b30 0%, #070e1a 100%);
-  border: 1px solid rgba(59, 130, 246, 0.2);
+  background: linear-gradient(145deg, rgba(14, 27, 48, 0.72) 0%, rgba(7, 14, 26, 0.80) 100%);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid rgba(59, 130, 246, 0.22);
   box-shadow: var(--shadow-card), 0 0 40px rgba(59, 130, 246, 0.08);
   transform: rotateY(180deg);
 }
@@ -4034,13 +4038,14 @@ input, textarea {
 .study-bg-slot {
   position: absolute;
   inset: 0;
+  padding-top: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(8px, 3vw, 24px);
+  gap: clamp(6px, 2.5vw, 22px);
   pointer-events: none;
   user-select: none;
-  z-index: 0;
+  z-index: 1;
   overflow: hidden;
 }
 
@@ -4050,29 +4055,29 @@ input, textarea {
 
 .bg-slot-digit {
   font-family: var(--font-mono, 'Courier New', monospace);
-  font-size: clamp(7.5rem, 29vw, 15rem);
+  font-size: clamp(9.5rem, 34vw, 19rem);
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  color: rgba(56, 189, 248, 0.08);
-  text-shadow: 0 0 36px rgba(56, 189, 248, 0.08);
+  color: rgba(56, 189, 248, 0.24);
+  text-shadow: 0 0 40px rgba(56, 189, 248, 0.22);
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s ease, text-shadow 0.3s ease;
 }
 
 .study-bg-slot.rush-active .bg-slot-digit {
-  color: rgba(239, 68, 68, 0.15);
-  text-shadow: 0 0 50px rgba(239, 68, 68, 0.25);
+  color: rgba(239, 68, 68, 0.32);
+  text-shadow: 0 0 55px rgba(239, 68, 68, 0.38);
 }
 
 .study-bg-slot.win-flash .bg-slot-digit {
-  color: rgba(251, 191, 36, 0.38);
-  text-shadow: 0 0 65px rgba(251, 191, 36, 0.5);
+  color: rgba(251, 191, 36, 0.72);
+  text-shadow: 0 0 70px rgba(251, 191, 36, 0.7);
   transform: scale(1.08);
 }
 
 .study-bg-slot.rush-active.win-flash .bg-slot-digit {
-  color: rgba(251, 191, 36, 0.45);
-  text-shadow: 0 0 70px rgba(249, 115, 22, 0.65);
+  color: rgba(251, 191, 36, 0.8);
+  text-shadow: 0 0 80px rgba(249, 115, 22, 0.85);
 }
 
 .home-version-footer {
