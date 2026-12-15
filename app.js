@@ -2499,10 +2499,13 @@ function runInstantSlotLottery() {
   let targetCombination = [];
   let triggersRush = false;
 
-  // 1～9の各ゾロ目 (111～999) が当たり: 9 / (9*9*9) = 1/81 (約1.23%)
-  // RUSH中の5/99特別確率は廃止し、通常・RUSH共通で1～9のゾロ目抽選を実施
-  const winningDigits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  const baseWinRate = 1 / 81;
+  // 当たり数字の抽選:
+  // ・通常時 (RUSH外): 1, 3, 5, 7, 9 のみ当たり (5 / 729 ≒ 約0.69%)
+  // ・RUSH時: 1, 2, 3, 4, 5, 6, 7, 8, 9 すべて当たり (9 / 729 = 1 / 81 ≒ 約1.23%)
+  const winningDigits = isRushActive
+    ? [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    : [1, 3, 5, 7, 9];
+  const baseWinRate = winningDigits.length / 729;
   const winRate = isRushActive ? baseWinRate : (baseWinRate * gachaProbabilityMultiplier);
   const roll = Math.random();
 
