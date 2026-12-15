@@ -2873,8 +2873,8 @@ function spawnBrushStrokeForAction(cardEl, correct, isAuto) {
   const targetRect = targetEl.getBoundingClientRect();
 
   const sx = cardRect.left - studyRect.left + cardRect.width / 2;
-  // カードそのものが飛んでいくため、カードの中心から光の尾を引かせる
-  const sy = cardRect.top - studyRect.top + cardRect.height / 2;
+  // 文字に被らないようカード中央より少し上（上部1/4あたり）から光の尾を出す
+  const sy = cardRect.top - studyRect.top + cardRect.height * 0.25;
   const ex = targetRect.left - studyRect.left + targetRect.width / 2;
   const ey = targetRect.top - studyRect.top + targetRect.height / 2;
 
@@ -4906,7 +4906,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 41';
+const APP_VERSION = 'Ver. 42';
 
 async function initApp() {
   const versionEl = $('home-version-text');
