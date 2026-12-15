@@ -2556,6 +2556,7 @@ function initPachinkoState() {
 }
 
 let _slotResultTimer = null;
+let _lastLotteryTime = 0;
 
 function checkGachaChance() {
   if (!isPachinkoEnabled || isSlotToggling) return;
@@ -2565,6 +2566,14 @@ function checkGachaChance() {
 
 function runInstantSlotLottery() {
   if (!isPachinkoEnabled || isSlotToggling) return;
+
+  const now = performance.now();
+  const dtSec = _lastLotteryTime > 0 ? (now - _lastLotteryTime) / 1000 : 999;
+  _lastLotteryTime = now;
+
+  // スピードが速すぎる（1.0秒未満の連打）と当たりにくくなる補正
+  // dt >= 1.0秒: 1.0倍 / 0.5秒: 0.25倍 / 0.38秒以下: 0.15倍(下限)
+  const speedMultiplier = dtSec >= 1.0 ? 1.0 : Math.max(0.15, dtSec * dtSec);
 
   const badge = $('btn-pachinko-score');
   if (badge) {
@@ -2595,7 +2604,7 @@ function runInstantSlotLottery() {
   // ・RUSH時: 1～9すべて当たり。確率 1/40 (2.5%)
   const winningDigits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   const baseWinRate = isRushActive ? (1 / 40) : (1 / 62);
-  const winRate = isRushActive ? baseWinRate : (baseWinRate * gachaProbabilityMultiplier);
+  const winRate = (isRushActive ? baseWinRate : (baseWinRate * gachaProbabilityMultiplier)) * speedMultiplier;
   const roll = Math.random();
 
   if (roll < winRate) {
@@ -4906,7 +4915,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 42';
+const APP_VERSION = 'Ver. 43';
 
 async function initApp() {
   const versionEl = $('home-version-text');
