@@ -4075,6 +4075,18 @@ input, textarea {
   text-shadow: 0 0 70px rgba(249, 115, 22, 0.65);
 }
 
+.home-version-footer {
+  margin-top: 28px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(148, 163, 184, 0.55);
+  letter-spacing: 0.06em;
+  user-select: none;
+}
+
+
 
 
 

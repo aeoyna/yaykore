@@ -4826,7 +4826,11 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
+const APP_VERSION = 'Ver. 28';
+
 async function initApp() {
+  const versionEl = $('home-version-text');
+  if (versionEl) versionEl.textContent = APP_VERSION;
   const existingGold = decks.find(d => d.id === 'gold-phrase');
   if (!existingGold) {
     try {
