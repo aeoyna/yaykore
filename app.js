@@ -2606,9 +2606,9 @@ function runInstantSlotLottery() {
   // 当たり数字の抽選:
   // ・通常時 (RUSH外): 1～9すべて当たり。確率 1/62 (約1.61%)
   //   → RUSH突入率: 0.10 * (1/62) ≒ 1/620 → 1000回抽選で80.1%が1回以上RUSH突入
-  // ・RUSH時: 1～9すべて当たり。確率 1/25 (4.0%)
+  // ・RUSH時: 1～9すべて当たり。確率 1/40 (2.5%)
   const winningDigits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  const baseWinRate = isRushActive ? (1 / 25) : (1 / 62);
+  const baseWinRate = isRushActive ? (1 / 40) : (1 / 62);
   const winRate = isRushActive ? baseWinRate : (baseWinRate * gachaProbabilityMultiplier);
   const roll = Math.random();
 
@@ -2716,10 +2716,10 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
 
     if (triggersRush) {
       if (isRushActive) {
-        rushTimeRemaining += 30; // Extend RUSH
+        rushTimeRemaining += 20; // Extend RUSH
         const footerStatusEl = $('score-badge-status-text');
         if (footerStatusEl) footerStatusEl.textContent = `RUSH: ${rushTimeRemaining}s`;
-        showToast('⚡ RUSH EXTENDED +30s! ⚡');
+        showToast('⚡ RUSH EXTENDED +20s! ⚡');
         // Only play RUSH延長.mp4 if winDigit is 7 to avoid overlapping with RUSH1111/3333/etc.
         if (winDigit === 7) {
           playRushExtendSound();
@@ -4825,7 +4825,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 37';
+const APP_VERSION = 'Ver. 38';
 
 async function initApp() {
   const versionEl = $('home-version-text');
