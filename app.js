@@ -2465,32 +2465,27 @@ function initPachinkoState() {
   }
 }
 
+let _slotResultTimer = null;
+
 function checkGachaChance() {
-  if (!isPachinkoEnabled) return;
-  const roll = Math.random();
-  const baseThreshold = isRushActive ? 1.0 : 0.2; // 100% in RUSH, 20% in normal
-  const triggerThreshold = baseThreshold * gachaProbabilityMultiplier;
-  
-  if (roll < triggerThreshold) {
-    startSlotSpin();
-  }
+  if (!isPachinkoEnabled || isSlotToggling) return;
+  // スロット回転演出を廃止し、全カードで毎回即座に抽選を実行
+  runInstantSlotLottery();
 }
 
-function startSlotSpin() {
-  if (!isPachinkoEnabled || isReelSpinning || isSlotToggling) return;
-  isReelSpinning = true;
-  
-  // Update score badge spinning and RUSH styles
+function runInstantSlotLottery() {
+  if (!isPachinkoEnabled || isSlotToggling) return;
+
   const badge = $('btn-pachinko-score');
   if (badge) {
-    badge.classList.add('spinning');
+    badge.classList.remove('spinning');
     if (isRushActive) {
       badge.classList.add('rush-active');
     } else {
       badge.classList.remove('rush-active');
     }
   }
-  
+
   const scoreWrap = $('footer-score-wrap');
   if (scoreWrap) {
     if (isRushActive) {
@@ -2499,41 +2494,33 @@ function startSlotSpin() {
       scoreWrap.classList.remove('rush-active');
     }
   }
-  
-  const statusEl = $('pachinko-modal-status');
-  if (statusEl) {
-    statusEl.textContent = 'SPINNING...';
-    statusEl.className = 'pachinko-status-mini neon-blink';
-  }
-  
+
   let isWin = false;
   let targetCombination = [];
   let triggersRush = false;
-  
-  // Each winning digit (1, 3, 5, 7, 8) has a 1/99 chance of winning.
-  // The total win probability is 5/99.
+
+  // 全カード抽選に合わせた確率設定:
+  // ・通常時: 1/99 (約1.01%、各ゾロ目 1/495) × リズム倍率 (従来の「1/5 × 5/99 = 1/99」と同等)
+  // ・RUSH中: 5/99 (約5.05%、各ゾロ目 1/99)
   const winningDigits = [1, 3, 5, 7, 8];
+  const baseWinRate = isRushActive ? (5 / 99) : (1 / 99);
+  const winRate = isRushActive ? baseWinRate : (baseWinRate * gachaProbabilityMultiplier);
   const roll = Math.random();
-  
-  if (roll < 5 / 99) {
+
+  if (roll < winRate) {
     isWin = true;
-    // Map the roll value to one of the 5 digits:
-    const idx = Math.floor(roll * 99);
+    const idx = Math.min(winningDigits.length - 1, Math.floor((roll / winRate) * winningDigits.length));
     const winDigit = winningDigits[idx];
     targetCombination = [winDigit, winDigit, winDigit];
-    
+
     if (isRushActive) {
       triggersRush = true;
     } else {
-      // 777 has a 50% chance of triggering RUSH
-      if (winDigit === 7) {
-        triggersRush = Math.random() < 0.5;
-      } else {
-        triggersRush = false;
-      }
+      // 777当選時は50%の確率でRUSH突入
+      triggersRush = (winDigit === 7) ? (Math.random() < 0.5) : false;
     }
   } else {
-    // Losing roll
+    // ハズレ目（3つ揃わない組み合わせ）
     const d1 = Math.floor(Math.random() * 9) + 1;
     let d2 = Math.floor(Math.random() * 9) + 1;
     let d3 = Math.floor(Math.random() * 9) + 1;
@@ -2543,62 +2530,17 @@ function startSlotSpin() {
     }
     targetCombination = [d1, d2, d3];
   }
-  
-  const winDigit = targetCombination[0]; // ゾロ目の数字 (1/3/5/7/8)
-  animateReels(targetCombination, isWin, triggersRush, winDigit);
-}
 
-function animateReels(targets, isWin, triggersRush, winDigit) {
+  // リール回転演出なしで即座に結果の数字を表示
   const reel0 = $('reel-0');
   const reel1 = $('reel-1');
   const reel2 = $('reel-2');
-  if (!reel0 || !reel1 || !reel2) return;
-  
-  clearReelIntervals();
-  
-  let count0 = 0;
-  let count1 = 0;
-  let count2 = 0;
-  const spinInterval = 45; // Shortened spin interval for faster reels
-  
-  playSlotSpinSound();
+  if (reel0) reel0.textContent = targetCombination[0];
+  if (reel1) reel1.textContent = targetCombination[1];
+  if (reel2) reel2.textContent = targetCombination[2];
 
-  const int0 = setInterval(() => {
-    reel0.textContent = Math.floor(Math.random() * 9) + 1;
-    count0++;
-    playReelTickSound();
-    if (count0 > 10) { // Reel 0 stops at 450ms (previously 900ms)
-      clearInterval(int0);
-      reel0.textContent = targets[0];
-      playReelStopSound();
-    }
-  }, spinInterval);
-
-  const int1 = setInterval(() => {
-    reel1.textContent = Math.floor(Math.random() * 9) + 1;
-    count1++;
-    playReelTickSound();
-    if (count1 > 16) { // Reel 1 stops at 720ms (previously 1500ms)
-      clearInterval(int1);
-      reel1.textContent = targets[1];
-      playReelStopSound();
-    }
-  }, spinInterval);
-
-  const int2 = setInterval(() => {
-    reel2.textContent = Math.floor(Math.random() * 9) + 1;
-    count2++;
-    playReelTickSound();
-    if (count2 > 22) { // Reel 2 stops at 990ms (previously 2100ms)
-      clearInterval(int2);
-      reel2.textContent = targets[2];
-      playReelStopSound();
-      
-      evaluateSlotResult(isWin, triggersRush, winDigit);
-    }
-  }, spinInterval);
-
-  activeReelIntervals.push(int0, int1, int2);
+  const winDigit = targetCombination[0]; // ゾロ目の数字 (1/3/5/7/8)
+  evaluateSlotResult(isWin, triggersRush, winDigit);
 }
 
 function evaluateSlotResult(isWin, triggersRush, winDigit) {
@@ -2606,6 +2548,12 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
   if (!isPachinkoEnabled) return;
   const statusEl = $('pachinko-modal-status');
   if (!statusEl) return;
+
+  if (_slotResultTimer) {
+    clearTimeout(_slotResultTimer);
+    _slotResultTimer = null;
+  }
+
   statusEl.className = 'pachinko-status-mini';
   
   if (isWin) {
@@ -2632,45 +2580,33 @@ function evaluateSlotResult(isWin, triggersRush, winDigit) {
       spawnParticles(x, y, '#fbbf24');
     }
 
-    setTimeout(() => {
+    _slotResultTimer = setTimeout(() => {
       if (!isPachinkoEnabled) return;
       statusEl.classList.remove('win-flash');
       statusEl.textContent = 'READY';
-      
-      const badge = $('btn-pachinko-score');
-      if (badge) {
-        badge.classList.remove('spinning');
-      }
-      
-      if (triggersRush) {
-        if (isRushActive) {
-          rushTimeRemaining += 30; // Extend RUSH
-          const statusEl = $('score-badge-status-text');
-          if (statusEl) statusEl.textContent = `RUSH: ${rushTimeRemaining}s`;
-          showToast('⚡ RUSH EXTENDED +30s! ⚡');
-          // Only play RUSH延長.mp4 if winDigit is 7 to avoid overlapping with RUSH1111/3333/etc.
-          if (winDigit === 7) {
-            playRushExtendSound();
-          }
-        } else {
-          // RUSH突入演出: 「大当たりRUSH入」の演出に合わせて今より10秒遅らせて赤くなる演出・タイマーを開始
-          setTimeout(() => {
-            if (!isPachinkoEnabled) return;
-            isRushActive = true;
-            startRush();
-          }, 10000);
+    }, 2200);
+
+    if (triggersRush) {
+      if (isRushActive) {
+        rushTimeRemaining += 30; // Extend RUSH
+        const footerStatusEl = $('score-badge-status-text');
+        if (footerStatusEl) footerStatusEl.textContent = `RUSH: ${rushTimeRemaining}s`;
+        showToast('⚡ RUSH EXTENDED +30s! ⚡');
+        // Only play RUSH延長.mp4 if winDigit is 7 to avoid overlapping with RUSH1111/3333/etc.
+        if (winDigit === 7) {
+          playRushExtendSound();
         }
+      } else {
+        // RUSH突入演出: 「大当たりRUSH入」の演出に合わせて10秒後に赤くなる演出・タイマーを開始
+        setTimeout(() => {
+          if (!isPachinkoEnabled) return;
+          isRushActive = true;
+          startRush();
+        }, 10000);
       }
-    }, 2200); // stay open for 2.2s on win
+    }
   } else {
     statusEl.textContent = 'READY';
-    setTimeout(() => {
-      if (!isPachinkoEnabled) return;
-      const badge = $('btn-pachinko-score');
-      if (badge) {
-        badge.classList.remove('spinning');
-      }
-    }, 1200); // stay open for 1.2s on miss
   }
 }
 
@@ -2701,7 +2637,7 @@ function startRush() {
     rushTimeRemaining = 100;
   }
   
-  showToast('🔥 RUSH ENTERED! 100% GACHA RATE 🔥');
+  showToast('🔥 RUSH ENTERED! 当選率5倍アップ 🔥');
   // 音は evaluateSlotResult の playWinSound内で再生済みのためここでは再生しない
   if (typeof BgmManager !== 'undefined') BgmManager.onRushStart();
   resumeRush();
