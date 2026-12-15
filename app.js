@@ -2604,7 +2604,7 @@ function runInstantSlotLottery() {
   // ・RUSH時: 1～9すべて当たり。確率 1/40 (2.5%)
   const winningDigits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   const baseWinRate = isRushActive ? (1 / 40) : (1 / 62);
-  const winRate = (isRushActive ? baseWinRate : (baseWinRate * gachaProbabilityMultiplier)) * speedMultiplier;
+  const winRate = baseWinRate * gachaProbabilityMultiplier * speedMultiplier;
   const roll = Math.random();
 
   if (roll < winRate) {
@@ -4924,7 +4924,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 44';
+const APP_VERSION = 'Ver. 45';
 
 async function initApp() {
   const versionEl = $('home-version-text');
