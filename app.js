@@ -2065,6 +2065,28 @@ function nextBeat() {
   const secondsPerBeat = 60.0 / metroBpm;
   nextNoteTime += secondsPerBeat;
   currentBeat = (currentBeat + 1) % beatsPerMeasure;
+
+  // SYNC ON時: 再生中のBGMのcurrentTimeとメトロノームの拍位相をリアルタイムで自動ロック（一時停止→再開時のズレも自動補正）
+  if (typeof isMetroBgmSync !== 'undefined' && isMetroBgmSync && typeof BgmManager !== 'undefined' && audioCtx) {
+    const track = BgmManager.getActiveTrack();
+    if (track && track.audio && !track.audio.paused && track.bpm) {
+      const ahead = nextNoteTime - audioCtx.currentTime;
+      const expectedAudioTime = track.audio.currentTime + ahead;
+      const offset = track.beatOffset || 0;
+      let phase = (expectedAudioTime - offset) % secondsPerBeat;
+      if (phase < 0) phase += secondsPerBeat;
+      const err = phase <= secondsPerBeat / 2 ? phase : phase - secondsPerBeat;
+
+      if (Math.abs(err) > 0.008) {
+        // 大きなズレ（再開直後など）は即座に、小さなドリフトは滑らかに補正
+        nextNoteTime -= Math.abs(err) > 0.08 ? err : err * 0.5;
+        while (nextNoteTime < audioCtx.currentTime + 0.005) {
+          nextNoteTime += secondsPerBeat;
+        }
+        metroStartTime = nextNoteTime;
+      }
+    }
+  }
 }
 
 function scheduleNote(beatNumber, time) {
@@ -3545,6 +3567,11 @@ const BgmManager = {
     t.audio = new Audio(t.objectUrl);
     t.audio.loop = true;
     t.audio.volume = type === 'normal' ? volumeSettings.normalBgm : volumeSettings.rushBgm;
+    // 音楽の一時停止→再開時やバッファ復帰時に自動でメトロノームの位相を合わせ直す
+    t.audio.addEventListener('playing', () => {
+      if (this.previewAudio === t.audio) return;
+      this.syncActiveTrackToMetronome(true);
+    });
   },
 
   async analyzeTrackBpm(type) {
@@ -4924,7 +4951,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 46';
+const APP_VERSION = 'Ver. 47';
 
 function openRulesModal() {
   const modal = $('modal-rules');
