@@ -1001,20 +1001,38 @@ function animateCardOut(correct, callback, isAuto = false) {
     return;
   }
 
-  // 筆あと（Brush Stroke）エフェクトをターゲットボックスへ伸ばす
+  // ターゲットボックス決定（覚えた→覚えたBOX、学習中→学習BOX、AUTO→スロット）
+  const targetEl = isAuto
+    ? $('btn-pachinko-score')
+    : (correct ? $('btn-show-correct') : $('btn-show-learning'));
+
+  // 光の尾（筆あと風トレイル）をカードの現在位置からターゲットボックスへ伸ばす
   try {
     spawnBrushStrokeForAction(el, correct, isAuto);
   } catch (e) {
     console.error('Failed to spawn brush stroke:', e);
   }
 
-  // 1. Swipe out the current card
-  const dx = isAuto ? -120 : (correct ? 120 : -120);
-  const rotate = isAuto ? -15 : (correct ? 20 : -20);
+  // 1. カードそのものが小さくなりながらターゲットボックスへ吸い込まれていく
+  const stack = $('card-stack');
+  if (targetEl && stack) {
+    const stackRect = stack.getBoundingClientRect();
+    const targetRect = targetEl.getBoundingClientRect();
+    const tx = (targetRect.left + targetRect.width / 2) - (stackRect.left + stackRect.width / 2);
+    const ty = (targetRect.top + targetRect.height / 2) - (stackRect.top + stackRect.height / 2);
+    const rot = isAuto ? 0 : (correct ? 14 : -14);
 
-  el.style.transition = 'transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.25s ease';
-  el.style.transform = `translateX(${dx}%) rotate(${rotate}deg)`;
-  el.style.opacity = '0';
+    el.style.zIndex = '30';
+    el.style.transition = 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease';
+    el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(0.12) rotate(${rot}deg)`;
+    el.style.opacity = '0';
+  } else {
+    const dx = isAuto ? -120 : (correct ? 120 : -120);
+    const rotate = isAuto ? -15 : (correct ? 20 : -20);
+    el.style.transition = 'transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.25s ease';
+    el.style.transform = `translateX(${dx}%) rotate(${rotate}deg)`;
+    el.style.opacity = '0';
+  }
   el.style.pointerEvents = 'none';
 
   // 2. Instantly promote background cards in the DOM to start their visual transition
@@ -1076,7 +1094,7 @@ function animateCardOut(correct, callback, isAuto = false) {
 
 
 
-  setTimeout(callback, 260);
+  setTimeout(callback, 320);
 }
 
 function showComplete() {
@@ -2855,16 +2873,16 @@ function spawnBrushStrokeForAction(cardEl, correct, isAuto) {
   const targetRect = targetEl.getBoundingClientRect();
 
   const sx = cardRect.left - studyRect.left + cardRect.width / 2;
-  // 文字より上（カードの上端付近）から筆あとを開始する
-  const sy = cardRect.top - studyRect.top + 12;
+  // カードそのものが飛んでいくため、カードの中心から光の尾を引かせる
+  const sy = cardRect.top - studyRect.top + cardRect.height / 2;
   const ex = targetRect.left - studyRect.left + targetRect.width / 2;
   const ey = targetRect.top - studyRect.top + targetRect.height / 2;
 
-  // 筆あとの優雅な弧を描くコントロールポイント
+  // 光の尾がカードの軌道に沿うコントロールポイント
   const dx = ex - sx;
   const dy = ey - sy;
-  const cx = sx + dx * 0.45 + curveDir * 56 + (Math.random() - 0.5) * 16;
-  const cy = sy + dy * 0.55 - 16;
+  const cx = sx + dx * 0.45 + curveDir * 32;
+  const cy = sy + dy * 0.52;
 
   // かすれ・毛先のサブ筆跡オフセットを生成
   const bristles = [
@@ -4888,7 +4906,7 @@ const HistoryUI = {
 // INIT
 // ============================================================
 
-const APP_VERSION = 'Ver. 40';
+const APP_VERSION = 'Ver. 41';
 
 async function initApp() {
   const versionEl = $('home-version-text');
